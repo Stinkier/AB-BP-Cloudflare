@@ -1,0 +1,17 @@
+{
+  "name": "Angry Birds & Bad Piggies — Online",
+  "short_name": "AB&BP Online",
+  "description": "Two-player online tactical lane card game with 590 Bird and Pig cards, Bird Starter and Pig Starter decks, custom deckbuilding, and real-time matches.",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1c3324",
+  "theme_color": "#0288d1",
+  "start_url": "/",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ]
+}

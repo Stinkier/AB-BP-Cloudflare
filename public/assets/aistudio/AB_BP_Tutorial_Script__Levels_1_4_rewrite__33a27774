@@ -1,0 +1,254 @@
+﻿Angry Birds & Bad Piggies Tutorial Script
+Rewrite of Levels 1–4. There is no Level 5: after Level 4, players challenge the bot on the website.
+How to read this script
+* Say: is the on-screen prompt. Maximum 3 lines; " / " marks a line break. "Tap to continue" is small, not counted, and shown on any prompt marked (tap).
+* The round pop-up appears on its own, so prompts never name the round. The "Round N" headings below are for you only.
+* Do: is the single action the game accepts. Anything else gives a one-line hint.
+* Check: Castle / Nest Hp after combat, for verifying the engine.
+* Zoom means press and hold a card to enlarge it. Level 2 teaches this first.
+* Buttons: Pass while the opponent can still play. Once the opponent has passed, it reads Fight! (pressing it starts combat). If you passed first in Level 4, a second React button (purple) pops up alongside Fight!.
+* Vocabulary: birds and pigs, Nest and Castle, Eggs and Snouts, Atk and Hp. Card keywords: Play:, Rally:, Finale:, target, Recall. Opening-hand swapping uses plain language ("swap"), never "mulligan".
+What changed from the previous draft
+* Buttons fixed: Replaced "End Turn" with Fight! throughout, and updated Level 4 so React pops up alongside Fight! when you pass first. Removed extra button taps when both players have already passed.
+* Level 2 rebalanced & expanded: Wingman can be played in Lane 3 or 4 in Round 4 (with a "not worth blocking" hint for Baby pig), Chuck takes the other open lane, Baby pig blocks Wingman in Round 5 (Castle 9 Hp), Helmet pig introduces Shielded in Round 6, and Speed Chuck introduces Piercing in Round 7 (open lane with the Level 1 hint) before the Round 8 Allaka-BAM finish.
+* Level 3 decluttered & updated: Since Shielded and Piercing now live in Level 2, Level 3 focuses cleanly on opening-hand swaps (up to 3 swaps, one at a time, swapped cards go to the bottom of your deck—drawing Speed Chuck on the first swap so you swap it too), Play:, any target, Rally: (given its own Round 3), Guard, and Finale:. All "mulligan" wording is gone.
+* Level 4 updated: Adds a quick opening-hand swap at the start, uses Fight! / React properly, and finishes in Round 8 by introducing Recall and winning with Pink potion in React.
+
+
+Level 1: Getting Started
+New: combat, Atk and Hp, discard pile, how to win. Setup: Nest and Castle start at 8 Hp. No Eggs shown. The Pigs go first every round. Cards: Red 1|3, Terence 2|3, Bomb 4|3, Skateboard Red 3|2 · Small pig 2|2, Pig 3|2, Rogue 2|3, Large pig 3|4.
+Start
+1. Say: "Welcome to Angry Birds & Bad Piggies! / You're the Birds. Protect your Nest / and bring the Pigs' Castle to 0 Hp." (tap)
+Round 1
+Pigs: Small pig → Lane 2. You: Red.
+1. Say: "The Pigs play Small pig in Lane 2. / Playing a card passes the turn. / Tap Red, then tap Lane 2." Do: Red → Lane 2.
+2. Say: "The Pigs passed, and you have no more cards. / Tap Fight! to start combat!" Do: Fight!.
+3. Say: "Combat! / Birds and pigs attack at the same time." (tap)
+4. Spotlight Small pig's Atk. Say: "The green house is Atk: the damage / a card deals when it attacks. / Small pig has 2 Atk." (tap)
+5. Spotlight Red's Hp. Say: "The red heart is Hp: the damage / a card can take before it's destroyed. / Red has 3 Hp." (tap)
+6. Say: "Small pig hits Red for 2 damage. / But Red hits back at the same time!" (tap)
+7. Spotlight Red's Atk and Small pig's Hp. Say: "Red has 1 Atk and Small pig has 2 Hp, / so Red deals 1 damage back." (tap)
+Check: Red 1 Hp, Small pig 1 Hp. Castle 8, Nest 8.
+Round 2
+Pigs: Pig → Lane 3. You draw Terence.
+1. Say: "Each round, both players draw a card. / You drew Terence. / Tap Terence, then tap Lane 3 to block." Do: Terence → Lane 3.
+2. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+3. After combat, say: "Destroyed birds and pigs go to their / owner's discard pile. / Tap a Discard pile to look inside." (tap)
+Check: Red and Small pig destroyed (Lane 2). Terence and Pig destroyed (Lane 3). Castle 8, Nest 8.
+Round 3
+Pigs: Small pig → Lane 4. You draw Bomb.
+1. Say: "You drew Bomb. / Play it in an open lane: / a lane with no pig in front." Do: Bomb → Lane 1, 2, or 3. Hint for Lane 4: "That lane has a pig. Pick an open lane!"
+2. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+3. After combat, say: "Birds and pigs attack what's in front of them. / If the lane is empty, they attack / the Castle or Nest directly!" (tap)
+Check: Bomb hits the Castle for 4, Small pig hits the Nest for 2. Castle 4, Nest 6.
+Round 4
+Pigs: Rogue → in front of Bomb. You draw Skateboard Red.
+1. Say: "The Pigs play Rogue in front of Bomb. / Keep attacking the Castle! / Play Skateboard Red in an open lane." Do: Skateboard Red → open lane. Hint for Lane 4: "That lane has a pig. Pick an open lane!"
+2. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Rogue destroyed, Bomb at 1 Hp. Skateboard Red hits the Castle for 3. Small pig hits the Nest. Castle 1, Nest 4.
+Round 5
+Pigs: Large pig → first open lane. You draw Terence.
+1. Say: "The Castle has 1 Hp left! / Play Terence in an open lane / to finish it!" Do: Terence → open lane.
+2. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Castle 0. Win screen: "Level Complete!"
+
+
+Level 2: Resources & Tools
+New: rounds, zooming a card, Eggs and Snouts, passing, Tricks, target, Sigils, Shielded, Piercing. Setup: Nest and Castle start at 20 Hp. Eggs equal the round number. You go first in odd rounds, the Pigs in even rounds. Cards: Red, Allaka-BAM, Wingman 5|4, Chuck 4|7, Duel of Honor, Energize, 2|3 bird token, Speed Chuck 6|6 (Piercing) · Small pig, Pig, Baby pig, Helmet pig 5|3 (Shielded), Brute 7|4, Happy birthday!. Lanes: Red in Lane 2; Wingman in Lane 3 or 4 (W), Chuck in the other open lane (C); Energize token in Lane 1 or 2 (T); Speed Chuck in Lane 3 or 4.
+Start
+1. Say: "Games are played in rounds. / Rounds repeat until someone wins. / Each Nest and Castle starts at 20 Hp." (tap)
+Round 1 (you first, 1 Egg)
+Pigs: Small pig → Lane 2, after you play. You: Red.
+1. Say: "A coin flip decides who goes first. / You won, so you go first!" (tap)
+2. Say: "You drew Red. / Press and hold a card to enlarge it." Do: zoom Red. Hint if tapped: "Press and hold Red first!"
+3. After the zoom closes, say: "The 🥚 in the corner is a card's cost. / You get as many Eggs as the round number. / Red costs 1 and you have 1: play it!" Do: Red → Lane 2.
+4. Say: "The Pigs played Small pig in front of Red. / Combat starts once both players pass. / You're out of Eggs, so tap Pass." Do: Pass. The Pigs pass and combat begins.
+Check: Red 1 Hp, Small pig 1 Hp. Castle 20, Nest 20.
+Round 2 (Pigs first, 2 Eggs)
+Pigs: Pig → Lane 1. You draw Allaka-BAM.
+1. Say: "Players take turns going first. / The Pigs go first this round." (tap) Pigs play Pig in Lane 1.
+2. Say: "You drew Allaka-BAM. / Press and hold it to read it." Do: zoom Allaka-BAM.
+3. After the zoom closes, say: "Allaka-BAM is a Trick: a one-time effect. / Play it, do what it says, then discard it." (tap)
+4. Say: "It deals -2 Hp to target pig and the Castle. / A target is a card you choose for an effect." (tap)
+5. Say: "It costs 2 Eggs, and you have 2. / Tap Allaka-BAM, then tap the Pig / to choose it as your target." Do: Allaka-BAM → Pig in Lane 1. Hint for any other pig: "Choose the new Pig in Lane 1!"
+6. Say: "The Pig and the Castle each took -2 Hp. / Allaka-BAM goes to your discard pile." (tap) The Pigs pass.
+7. Say: "The Pigs passed, so the button says Fight! / Tap Fight! to start combat." Do: Fight!.
+Check: Red and Small pig destroyed. Castle 18, Nest 20.
+Round 3 (you first, 3 Eggs)
+Pigs: Baby pig → Lane 1, after you pass, then pass. You draw Wingman.
+1. Say: "Wingman costs 4 Eggs, but you only have 3. / Eggs equal the round number. / You can't play it, so tap Pass." Do: Pass. Hint if tapped: "Not enough Eggs!"
+2. Say: "After you pass, the Pigs keep playing / until they pass too. Then combat starts!" (tap) Pigs play Baby pig in Lane 1 and pass; combat runs.
+Check: Castle 18, Nest 19. Board: Baby pig 1|3 in Lane 1.
+Round 4 (Pigs first, 4 Eggs)
+Pigs: Baby pig → Lane 2. You draw Chuck.
+1. Say: "Unused Eggs don't carry over. / You have 4 Eggs now: / play Wingman in an open lane!" Do: Wingman → Lane 3 or 4 (call it W; the other is C). Hint for Lane 1 or 2: "Wingman is too strong to waste blocking Baby pig! Pick an open lane." Hint for Chuck: "Chuck costs 5 Eggs!"
+2. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Wingman hits the Castle for 5; two Baby pigs hit the Nest. Castle 13, Nest 17. Board: Baby pigs in Lanes 1 and 2; Wingman 5|4 in W.
+Round 5 (you first, 5 Eggs)
+Pigs: Pig → C (after Chuck), then Baby pig → W (after the Duel). You draw Duel of Honor.
+1. Say: "You have 5 Eggs: enough for Chuck! / Tap Chuck, then tap the other open lane." Do: Chuck → C. The Pigs play Pig in front of Chuck.
+2. Say: "You drew Duel of Honor, a Trick that costs 0. / It needs 2 targets: a bird, then a pig. / They attack each other!" (tap)
+3. Say: "Tap Duel of Honor, then tap Chuck, / then tap the Pig in front of him." Do: Duel → Chuck → Pig in C. Hint if another bird: "Pick Chuck for this duel!"
+4. Say: "Chuck took -3 Hp, and the Pig was destroyed. / The Pigs played Baby pig in front of Wingman. / You're out of Eggs, so tap Pass." Do: Pass. The Pigs pass and combat begins.
+Check: Two Baby pigs hit the Nest (Lanes 1 and 2). Wingman destroys Baby pig (W) and drops to 5|3. Chuck (4|4) hits the Castle (C). Castle 9, Nest 15.
+Round 6 (Pigs first, 6 Eggs)
+Pigs: Helmet pig (4 Snouts, 5|3, Shielded) → C (in front of Chuck), then Pig (2 Snouts, 3|2) → W (in front of Wingman). You draw Energize.
+1. Pigs play Helmet pig in front of Chuck. Say: "The Pigs played Helmet pig! / Press and hold it to read its Shielded trait." Do: zoom Helmet pig.
+2. After the zoom closes, say: "Shielded: this takes 1 less damage / from every hit." (tap)
+3. Say: "You drew Energize. / Press and hold it to read it." Do: zoom Energize.
+4. Say: "Energize is a Sigil. Sigils stay on the board / until their Countdown reaches 0. / They count down at the end of each round." (tap)
+5. Say: "Energize's Countdown is 1: this round only. / All your birds get +3 Atk, / and its Play: makes a 2|3 bird." (tap)
+6. Say: "It costs 5 Eggs, and you have 6. / Tap Energize, then tap Lane 1 or 2 / to place the 2|3 bird." Do: Energize → Lane 1 or 2 (call it T; the remaining Baby pig lane is B). The Pigs play Pig in front of Wingman.
+7. Say: "Energize boosts every bird this combat! / You have nothing left to play, so tap Pass." Do: Pass. The Pigs pass and combat begins.
+Check: Token (T) destroys its Baby pig and drops to 2|2 after Energize expires. Remaining Baby pig (B) hits the Nest for 1. Wingman and Pig destroy each other (W). Chuck deals 6 (7 minus 1 from Shielded) to Helmet pig; both are destroyed (C). Energize expires (Countdown 0). Castle 9, Nest 14. Board: 2|2 bird token in T, 1|3 Baby pig in B.
+Round 7 (you first, 7 Eggs)
+Pigs: Brute (5 Snouts, 7|4) → in front of Speed Chuck. You draw Speed Chuck (7 Eggs, 6|6, Piercing).
+1. Say: "You drew Speed Chuck! / Press and hold it to read its Piercing trait." Do: zoom Speed Chuck.
+2. After the zoom closes, say: "Piercing: when this attacks a pig, / it also attacks the Castle!" (tap)
+3. Say: "Play Speed Chuck in an open lane!" Do: Speed Chuck → Lane 3 or 4. Hint for B: "That lane has a pig. Pick an open lane!" The Pigs play Brute in front of Speed Chuck.
+4. Say: "The Pigs blocked Speed Chuck with Brute— / but Piercing will still hit the Castle! / You're out of Eggs, so tap Pass." Do: Pass. The Pigs pass and combat begins.
+Check: Token (T) hits the Castle for 2. Baby pig (B) hits the Nest for 1. Speed Chuck and Brute destroy each other, and Piercing hits the Castle for 6. Castle 1, Nest 13. Board: 2|2 bird token in T, 1|3 Baby pig in B.
+Round 8 (Pigs first, 8 Eggs)
+Pigs: Happy birthday! (6 Snouts). You draw Allaka-BAM.
+1. Say: "The Pigs play Happy birthday! / It puts 2 pigs that cost 4 Snouts or less / from their discard pile onto the board." (tap) Two pigs appear from the discard pile, including one in front of your 2|2 token (T) and one in an open lane.
+2. Say: "You drew Allaka-BAM again, / and the Castle has just 1 Hp left!" (tap)
+3. Say: "Tap Allaka-BAM, then tap any Pig. / Its -2 Hp to the Castle wins the game!" Do: Allaka-BAM → any pig.
+Check: Castle 0. Win screen: "Level Complete!"
+
+
+Level 3: Abilities & Traits
+New: swapping opening cards (up to 3 swaps, one at a time, swapped cards go to the bottom of your deck), Play:, any target, Rally:, Guard, Finale:, choosing a Sigil slot. Setup: Nest and Castle start at 20 Hp. Opening hand: Red (1), Luca (2), Mighty Eagle (9), Flood of Hatchlings (7). Cards: Red, Luca (Piercing), Terence 2|3, Stella 2|2, Whip Up (0 Eggs), Vengeful Crest (Sigil, Countdown 2), Hatchling Silver 2|3, Santa Terence 3|2, Vincent 2|2, Allaka-BAM, Bomb 4|3 · Stick pig, Pig, Small pig as Thundercracker, Beamer pig (Guard), Postman pig (3 Snouts, 2|5), Baby pig, Large pig, Foreman pig.
+Opening Hand
+1. Say: "You start a real game with 4 cards. / You can swap up to 3 cards, one at a time. / Swapped cards go to the bottom of your deck." (tap)
+2. Say: "Expensive cards are hard to play early. / Keep Red and Luca. / Swap Mighty Eagle or Flood of Hatchlings!" Do: swap either 7+ card. First swap draws Speed Chuck (7 Eggs).
+3. Say: "You drew Speed Chuck, another 7-Egg card! / Swaps happen one at a time, so swap / Speed Chuck and your other 7+ card too." Do: swap Speed Chuck and the remaining 7+ card (2 swaps left → draws Terence and Stella).
+4. Say: "You drew Terence and Stella. / Tap Done to keep your opening hand." Do: Done.
+5. Say: "You won the coin flip, so you go first!" (tap)
+Round 1 (you first, 1 Egg)
+Pigs: Stick pig → in front of Red. You draw Vengeful Crest.
+1. Say: "Tap Red, then tap any lane." Do: Red → any lane (call it L1).
+2. Say: "The Pigs play Stick pig in front of Red. / Press and hold it to read its ability." Do: zoom Stick pig.
+3. Say: "Play: abilities happen once, when a card / enters the board. / Stick pig gives itself +2 Atk this round." (tap)
+4. Say: "You're out of Eggs, so tap Pass." Do: Pass. The Pigs pass and combat begins.
+Check: Red destroyed, Stick pig at 1|1. Castle 20, Nest 20.
+Round 2 (Pigs first, 2 Eggs)
+Pigs: Pig → open lane (L2). You draw Whip Up.
+1. Say: "The Pigs play Pig. / Remember Piercing? Luca has it too! / Tap Luca, then tap in front of Pig." Do: Luca → L2. Hint otherwise: "Play Luca in front of Pig!"
+2. The Pigs pass. Say: "Whip Up costs 0 Eggs. It deals -1 Hp / to any target: a bird, pig, Nest, or Castle. / Tap it, then tap Stick pig." Do: Whip Up → Stick pig (L1).
+3. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Luca destroys Pig and hits the Castle for 2 (Piercing), then is destroyed. Board is empty. Castle 18, Nest 20.
+Round 3 (you first, 3 Eggs)
+Pigs: Small pig as Thundercracker → open lane (L2), then Pig → in front of Terence. You draw Hatchling Silver.
+1. Say: "Tap Terence, then tap any lane." Do: Terence → any lane (call it L1).
+2. Say: "The Pigs play Small pig as Thundercracker. / Press and hold it to read its Rally: ability." Do: zoom Thundercracker.
+3. Say: "Rally: happens at the start of each round, / right after both players draw. / Thundercracker gains +1 Atk every time." (tap)
+4. Say: "You have 1 Egg left and nothing to play. / Tap Pass." Do: Pass. The Pigs play Pig in front of Terence (L1), then pass; combat begins.
+Check: Terence and Pig destroy each other (L1). Thundercracker hits the Nest for 1 (L2). Castle 18, Nest 19. Board: Thundercracker 1|2 in L2.
+Round 4 (Pigs first, 4 Eggs)
+Rally triggers: Thundercracker → 2|2. Pigs: Beamer pig (Guard) → open lane (L3). You draw Santa Terence.
+1. Say: "Rally triggered: Thundercracker gained +1 Atk! / Now the Pigs play Beamer pig. / Press and hold it. It has Guard!" Do: zoom Beamer pig.
+2. Say: "Guard: if nothing is in front of it, / enemy birds must be played there first." (tap)
+3. Say: "Press and hold Hatchling Silver / to read its Finale: ability." Do: zoom Hatchling Silver.
+4. Say: "Finale: happens after this card is destroyed. / Hatchling Silver makes a 7|5 bird here." (tap)
+5. Say: "Tap Hatchling Silver, then tap the lane / in front of Beamer pig." Do: Silver → L3. Hint otherwise: "Birds must be played in front of Guard first!"
+6. The Pigs pass. Say: "The Pigs passed, and you're out of Eggs. / Tap Fight!" Do: Fight!.
+Check: Thundercracker hits the Nest for 2 (L2). Hatchling Silver 2|1 vs Beamer pig 2|2 (L3). Castle 18, Nest 17.
+Round 5 (you first, 5 Eggs)
+Rally triggers: Thundercracker → 3|2. Pigs: Postman pig (3 Snouts, 2|5) → open lane (L4), then Baby pig → L2. You draw Terence.
+1. Say: "Vengeful Crest is a Sigil: when a bird / is destroyed, it deals -2 Hp to the Castle. / Its Countdown is 2, so it lasts 2 rounds." (tap)
+2. Say: "Tap Vengeful Crest, then tap a glowing / Sigil slot." Do: Crest → either Sigil slot.
+3. Say: "The Pigs play Postman pig. / Press and hold it to read its ability." Do: zoom Postman pig.
+4. Say: "Rally: each player draws a card. / Postman pig helps both of you!" (tap)
+5. Say: "Stella's Play: moves target pig to her lane. / Tap Stella, then tap the open lane, / then tap Thundercracker." Do: Stella → L1 → Thundercracker (moves L2 → L1).
+6. The Pigs play Baby pig in L2 and pass. Say: "The Pigs played Baby pig and passed. / Tap Fight!" Do: Fight!.
+7. After combat, say: "Hatchling Silver was destroyed. / Its Finale made a 7|5 bird here!" (tap)
+Check: Stella and Thundercracker destroy each other (L1, Crest -2 Castle). Baby pig hits the Nest (L2, -1). Hatchling Silver and Beamer pig destroy each other (L3, Finale makes 7|5 bird, Crest -2 Castle). Postman pig hits the Nest (L4, -2). Crest Countdown 2 → 1. Castle 14, Nest 14.
+Round 6 (Pigs first, 6 Eggs)
+Postman pig's Rally draws an extra card for each side: you draw Vincent and Luca. Pigs: Large pig → L3 (in front of 7|5 bird), then Large pig → L1 (in front of Terence).
+1. Say: "Postman pig drew you an extra card! / The Pigs play Large pig in front of your 7|5. / Tap Terence, then tap the open lane." Do: Terence → L1. The Pigs play Large pig in front of Terence.
+2. Say: "Tap Vincent, then tap the lane / in front of Postman pig." Do: Vincent → L4.
+3. The Pigs pass. Say: "The Pigs passed! Santa Terence's Play deals / -1 Hp to the Castle for each bird you have. / Tap him, then tap in front of Baby pig." Do: Santa Terence → L2.
+4. Say: "Santa Terence dealt -4 Hp to the Castle, / 1 for each of your birds! / Tap Fight!" Do: Fight!.
+Check: Terence destroyed (L1, Large pig 3|2, Crest -2 Castle). Santa Terence survives (L2, Baby pig destroyed if 3|2 or 1|1 if 2|2). 7|5 bird destroys Large pig (L3, now 7|2). Vincent destroyed (L4, Postman 2|3, Crest -2 Castle). Vengeful Crest expires (Countdown 0). Castle 6, Nest 14.
+Round 7 (you first, 7 Eggs)
+Postman pig's Rally draws an extra card: you draw Allaka-BAM and Bomb. Pigs: Foreman pig → L3 (in front of 7|2 bird), then Pig → L2 (if open) or pass.
+1. Say: "Finish the Castle! Tap Luca, then tap / in front of Postman pig. / Piercing hits the Castle too!" Do: Luca → L4. Pigs play Foreman pig in L3.
+2. Say: "Allaka-BAM deals -2 Hp to target pig / and the Castle. Tap it, then tap / Large pig in the open lane." Do: Allaka-BAM → Large pig (L1). Castle drops to 4.
+3. Say: "That lane is wide open! / Tap Bomb, then tap it to win!" Do: Bomb → L1. The Pigs pass.
+4. Say: "Tap Fight! to land the final blow!" Do: Fight!.
+Check: Bomb deals 4 directly (and Luca deals 2 Piercing). Castle 0. Win screen: "Level 3 Complete!"
+
+
+Level 4: React!
+New: React, saving Eggs by passing first, playing Tricks and Sigils in React, bonus attack, Recall. Setup: Nest and Castle start at 20 Hp. The Pigs go first in odd rounds, you in even rounds. Opening hand: Vincent (1), Skateboard Red (2), Mighty Eagle (9), Space Eagle (7). Cards: Vincent, Skateboard Red, Bomb, Terence, Chain Lightning, Allaka-BAM, Vengeful Crest, Flood of Hatchlings, Pink potion (7 Eggs, Trick: Recall all pigs) · Small pig, Boom pig, Baby pig, Tiny snow pig, Snowball pig, Pig, Large pig, Foreman pig, plus Tricks Glass, wood, & TNT and Night of the Living Pork.
+Opening Hand
+1. Say: "Welcome to React! / Swap out your two expensive cards first: / Mighty Eagle and Space Eagle." Do: swap Mighty Eagle and Space Eagle (draws Bomb and Vengeful Crest).
+2. Say: "You drew Bomb and Vengeful Crest. / Tap Done to start. / The Pigs won the coin flip and go first!" Do: Done.
+Round 1 (Pigs first, 1 Egg)
+Pigs: Small pig → Lane 2. You draw Allaka-BAM.
+1. Say: "The Pigs play Small pig in Lane 2. / Tap Vincent, then tap Lane 2 to block it." Do: Vincent → Lane 2.
+2. Say: "The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Both destroyed. Castle 20, Nest 20.
+Round 2 (you first, 2 Eggs)
+Pigs: Boom pig → in front of Skateboard Red. You draw Chain Lightning.
+1. Say: "Tap Skateboard Red, then tap any lane." Do: Skateboard Red → any lane.
+2. Say: "The Pigs play Boom pig. / Press and hold it to read its Finale:." Do: zoom Boom pig.
+3. Say: "Boom pig's Finale deals -1 Hp to everything, / including the Nest and the Castle." (tap)
+4. Say: "You're out of Eggs, so tap Pass." Do: Pass. The Pigs pass and combat begins.
+Check: Both destroyed; Boom pig's Finale deals -1 to Nest and Castle. Castle 19, Nest 19.
+Round 3 (Pigs first, 3 Eggs)
+Pigs: pass without playing, then react with Glass, wood, & TNT. You draw Terence.
+1. Say: "The Pigs passed without spending Snouts! / Tap Bomb, then tap any lane." Do: Bomb → any lane.
+2. Say: "You're out of Eggs. Tap Fight!" Do: Fight!.
+3. Say: "The Pigs reacted with Glass, wood, & TNT / and destroyed Bomb!" (tap)
+4. Say: "React: after both players pass, Tricks / and Sigils can still be played. / Whoever passed first gets to react first." (tap)
+5. Say: "Turns alternate in React too. / You're out of Eggs, so tap Pass." Do: Pass. The Pigs pass in React and combat begins (empty).
+Check: Bomb destroyed. Castle 19, Nest 19.
+Round 4 (you first, 4 Eggs)
+Pigs (after you pass): Baby pig → Lane 1, Tiny snow pig → Lane 2, Small pig → Lane 3, then pass. You draw Skateboard Red.
+1. Say: "Press and hold Chain Lightning / to read it." Do: zoom Chain Lightning.
+2. Say: "It deals -3, -2, and -1 Hp / to 3 different enemies. / The board is empty: save it for React!" (tap)
+3. Say: "Tap Pass now to keep your 4 Eggs. / You can't play more birds after passing, / but you can still React." Do: Pass. Pigs play all 3 pigs and pass.
+4. Say: "You passed first, so React pops up / alongside Fight! / Tap the purple React button." Do: React.
+5. Say: "Tap Chain Lightning." Do: Chain Lightning.
+6. Say: "(1/3) Tap Baby pig in Lane 1: -3 Hp." Do: Baby pig. Then "(2/3) Tap Small pig in Lane 3: -2 Hp." Do: Small pig. Then "(3/3) Tap Tiny snow pig in Lane 2: -1 Hp." Do: Tiny snow pig.
+7. Say: "Every pig is gone! / The Pigs passed in React. Tap Fight!" Do: Fight!.
+Check: Board empty. Castle 19, Nest 19.
+Round 5 (Pigs first, 5 Eggs)
+Pigs: Snowball pig (3, 3|2, Piercing) → Lane 2, then Pig (2, 3|2) → Lane 3. You draw Flood of Hatchlings.
+1. Say: "Tap Terence, then tap Lane 2 to block / Snowball pig. Save Eggs for React!" Do: Terence → Lane 2. Pigs play Pig in Lane 3.
+2. Say: "Tap Pass now to hold your last 3 Eggs." Do: Pass. The Pigs pass.
+3. Say: "You passed first! Tap React." Do: React.
+4. Say: "Tap Allaka-BAM, then tap Snowball pig. / It deals -2 Hp to the pig and the Castle." Do: Allaka-BAM → Snowball pig.
+5. Say: "Snowball pig is gone, and the Castle / took -2 Hp! The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Terence hits the Castle for 2 (Lane 2); Pig hits the Nest for 3 (Lane 3). Castle 15, Nest 16. Board: Terence 2|3 in Lane 2, Pig 3|2 in Lane 3.
+Round 6 (you first, 6 Eggs)
+Pigs: pass with all 6 Snouts, then react with Night of the Living Pork (5 Snouts). You draw Vincent.
+1. Say: "Tap Skateboard Red, then tap Lane 3 / to block Pig." Do: Skateboard Red → Lane 3.
+2. Say: "The Pigs passed with all 6 Snouts. / Keep your 4 Eggs ready. Tap Fight!" Do: Fight!.
+3. Say: "The Pigs reacted with Night of the Living Pork / and made three 2|2 pigs!" (tap)
+4. Say: "Sigils can be played in React too! / Tap Vengeful Crest, then tap a glowing / Sigil slot." Do: Crest → either Sigil slot.
+5. Say: "Vengeful Crest is active! / The Pigs passed. Tap Fight!" Do: Fight!.
+Check: Lane 1 Living Pork hits Nest (-2). Lane 2 Terence destroys Living Pork (now 2|1). Lane 3 Skateboard Red and Pig destroy each other (Crest -2 Castle). Lane 4 Living Pork hits Nest (-2). Crest Countdown 2 → 1. Castle 13, Nest 12. Board: Living Pork 2|2 (Lanes 1 and 4), Terence 2|1 (Lane 2).
+Round 7 (Pigs first, 7 Eggs)
+Pigs: Foreman pig (5, 5|6) → Lane 3, then Pig (2, 3|2) → Lane 2 (after you pass). You draw Pink potion.
+1. Say: "The Pigs play Foreman pig in Lane 3. / Tap Pass to save all 7 Eggs / for Flood of Hatchlings in React!" Do: Pass. Pigs play Pig in Lane 2 and pass.
+2. Say: "You passed first with 7 Eggs! Tap React." Do: React.
+3. Say: "Tap Flood of Hatchlings." Do: Flood of Hatchlings.
+4. Say: "Flood made three 2|1 birds, and each / does a bonus attack: it attacks right away!" (tap) Lane 1 and Lane 4 Hatchlings destroy both Living Porks; Lane 3 Hatchling hits Foreman pig (now 5|4).
+5. Say: "The Pigs have no Snouts left and passed. / Tap Fight!" Do: Fight!.
+Check: Lane 1 Hatchling hits Castle (-2). Lane 2 Terence and Pig destroy each other (Crest -2 Castle). Lane 3 Hatchling hits Foreman pig (now 5|2, damaged) and is destroyed (Crest -2 Castle). Lane 4 Hatchling hits Castle (-2). Crest expires (Countdown 0). Castle 5, Nest 12. Board: Hatchlings 2|1 (Lanes 1 and 4), damaged Foreman pig 5|2 (Lane 3).
+Round 8 (you first, 8 Eggs)
+Pigs: Large pig (3, 3|4) → Lane 1 (after Vincent), then Large pig (3, 3|4) → Lane 4 and Pig (2, 3|2) → Lane 2 (after you pass). You draw Terence.
+1. Say: "Time to win in React! / Tap Vincent, then tap Lane 2. / You'll have 7 Eggs left for Pink potion." Do: Vincent → Lane 2. Pigs play Large pig in Lane 1.
+2. Say: "Tap Pass now to save your 7 Eggs!" Do: Pass. Pigs play Large pig in Lane 4 and Pig in Lane 2, then pass. Every lane now has a pig!
+3. Say: "Every bird is blocked—time for React! / Tap the purple React button." Do: React.
+4. Say: "Press and hold Pink potion / to read its Recall effect." Do: zoom Pink potion.
+5. Say: "Recall removes all counters on a card / and puts it back in its owner's hand. / It can't be played again this round." (tap)
+6. Say: "Tap Pink potion to recall every pig / and open up every lane!" Do: Pink potion. All 4 pigs return to the Pigs' hand (Foreman pig's damage counters reset).
+7. Say: "All 4 pigs are gone, and the Castle / has 5 Hp left! / The Pigs passed. Tap Fight! to win!" Do: Fight!.
+Check: Lane 1 Hatchling (2), Lane 2 Vincent (2), and Lane 4 Hatchling (2) deal 6 directly to the Castle. Castle 0. Win screen: "Tutorial Complete! / You're ready for a real match—go challenge the bot!"
+
+Santa Terence stats: The card spreadsheet lists Santa Terence as 3|2 (which destroys Baby pig in Level 3 Round 6). If the V4 website build uses 2|2 or 2|3, Baby pig survives at 1|1 and Round 7 still wins identically. 
+
+Postman pig: It is confirmed to receive a buff, changing it from a 4 snout 2|7 to a 3 snout 2|5. Don’t update the main game yet, there will be one huge balance patch later.

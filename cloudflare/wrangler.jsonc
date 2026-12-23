@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "abbp",
+  "main": "src/worker.entry.ts",
+  "compatibility_date": "2025-02-01",
+  "build": {
+    "command": "node ../scripts/wrangler-build.mjs"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "GAME", "class_name": "Game" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Lobby", "Game"]
+    }
+  ]
+}
