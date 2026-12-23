@@ -8030,9 +8030,35 @@ html, body, #root {
   border-radius: 12px;
 }
 
+.announcements-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match-menu-btn.is-prerelease-on {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+
+.match-menu-btn.is-prerelease-on:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.3);
+}
+
 .announcements-files-btn {
   text-decoration: none;
   gap: 8px;
+}
+
+.prerelease-confirm-backdrop {
+  z-index: 440;
+}
+
+.announcements-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .col-audio-btn {

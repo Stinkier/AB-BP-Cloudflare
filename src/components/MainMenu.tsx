@@ -15,6 +15,11 @@ import {
   playUiScreenOut,
   playUiTabSelect,
 } from '../utils/audio';
+import {
+  getPreReleaseUpdates,
+  setPreReleaseUpdates,
+  subscribePreReleaseUpdates,
+} from '../utils/preRelease';
 import { BirdSilhouetteSvg, CardBack, InlineHpIcon, PigSilhouetteSvg } from './CardVisuals';
 import { AudioIconButton } from './AudioControlsModal';
 
@@ -58,60 +63,161 @@ function MegaphoneSvg() {
 }
 
 function AnnouncementsModal({ onClose }: { onClose: () => void }) {
+  const [preReleaseOn, setPreReleaseOn] = useState<boolean>(() => getPreReleaseUpdates());
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
   const handleClose = () => {
     playUiPopupLeave();
     onClose();
   };
 
+  const handleCancelConfirm = () => {
+    playUiPopupLeave();
+    setConfirmOpen(false);
+  };
+
+  const handleConfirmEnable = () => {
+    setPreReleaseUpdates(true);
+    playUiTabSelect();
+    setConfirmOpen(false);
+  };
+
+  const handlePreReleaseClick = () => {
+    if (preReleaseOn) {
+      setPreReleaseUpdates(false);
+      playUiTabSelect();
+      return;
+    }
+    playUiPopupEnter();
+    setConfirmOpen(true);
+  };
+
   useEffect(() => {
     playUiPopupEnter();
+    return subscribePreReleaseUpdates(setPreReleaseOn);
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose();
+      if (e.key !== 'Escape') return;
+      if (confirmOpen) {
+        playUiPopupLeave();
+        setConfirmOpen(false);
+        return;
+      }
+      playUiPopupLeave();
+      onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [confirmOpen, onClose]);
 
   return (
-    <div
-      className="modal-backdrop audio-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Announcements"
-      data-testid="announcements-modal"
-      onClick={handleClose}
-    >
-      <div className="match-menu-box announcements-modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="match-menu-head">
-          <h2>Announcements</h2>
-          <button
-            type="button"
-            className="match-menu-close"
-            aria-label="Close announcements"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
-        </div>
+    <>
+      <div
+        className="modal-backdrop audio-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Announcements"
+        data-testid="announcements-modal"
+        onClick={handleClose}
+      >
+        <div className="match-menu-box announcements-modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="match-menu-head">
+            <h2>Announcements</h2>
+            <button
+              type="button"
+              className="match-menu-close"
+              aria-label="Close announcements"
+              onClick={handleClose}
+            >
+              ✕
+            </button>
+          </div>
 
-        <div className="announcements-empty-body" data-testid="announcements-body">
-          No news!
-        </div>
+          <div className="announcements-empty-body" data-testid="announcements-body">
+            No news!
+          </div>
 
-        <a
-          href={EXTERNAL_LINKS.allFiles}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="match-menu-btn is-primary announcements-files-btn"
-          data-testid="btn-all-ab-bp-files"
-        >
-          All AB&amp;BP files
-        </a>
+          <div className="announcements-actions">
+            <button
+              type="button"
+              className={`match-menu-btn announcements-prerelease-btn ${
+                preReleaseOn ? 'is-prerelease-on' : 'is-secondary'
+              }`}
+              data-testid="btn-pre-release-updates"
+              aria-pressed={preReleaseOn}
+              title={preReleaseOn ? 'Click to turn off Pre-release Updates' : 'Try Pre-release Updates'}
+              onClick={handlePreReleaseClick}
+            >
+              {preReleaseOn ? 'Pre-release Updates: On' : 'Try Pre-release Updates'}
+            </button>
+
+            <a
+              href={EXTERNAL_LINKS.allFiles}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="match-menu-btn is-primary announcements-files-btn"
+              data-testid="btn-all-ab-bp-files"
+            >
+              All AB&amp;BP files
+            </a>
+          </div>
+        </div>
       </div>
-    </div>
+
+      {confirmOpen && (
+        <div
+          className="modal-backdrop audio-modal-backdrop prerelease-confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pre-release Updates"
+          data-testid="prerelease-confirm-modal"
+          onClick={handleCancelConfirm}
+        >
+          <div className="match-menu-box" onClick={(e) => e.stopPropagation()}>
+            <div className="match-menu-head">
+              <h2>Pre-release Updates</h2>
+              <button
+                type="button"
+                className="match-menu-close"
+                aria-label="Close pre-release notice"
+                onClick={handleCancelConfirm}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="match-menu-confirm">
+              <p className="match-menu-confirm-copy">
+                Enabling Pre-release Updates unlocks upcoming balance patches, expansions, and new features.
+              </p>
+              <p className="match-menu-confirm-copy">
+                You can only play in multiplayer with players who also have this turned on.
+              </p>
+              <div className="announcements-confirm-actions">
+                <button
+                  type="button"
+                  className="match-menu-btn is-primary"
+                  data-testid="btn-confirm-prerelease"
+                  onClick={handleConfirmEnable}
+                >
+                  Turn On
+                </button>
+                <button
+                  type="button"
+                  className="match-menu-btn is-secondary"
+                  data-testid="btn-cancel-prerelease"
+                  onClick={handleCancelConfirm}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
