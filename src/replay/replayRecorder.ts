@@ -93,6 +93,7 @@ function cloneUnitSnapshot(u: UnitView | null): ReplayUnitSnapshot | null {
     ...(u.wardLabel ? { wardLabel: u.wardLabel } : {}),
     stunned: u.stunned,
     token: u.token,
+    ...(u.madeBy ? { madeBy: u.madeBy } : {}),
     ...(u.copiedKey ? { copiedKey: u.copiedKey } : {}),
     modifiers: (u.effects || []).map((ef) => (ef.source ? `${ef.source}: ${ef.text}` : ef.text)),
   };

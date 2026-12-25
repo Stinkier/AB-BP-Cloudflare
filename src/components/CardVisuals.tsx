@@ -753,6 +753,7 @@ export const FullCard = React.memo(function FullCard({
   artDraggable = false,
   onArtPointerDown,
   autoFit = 'full',
+  isToken,
 }: {
   card: PublicCard;
   cost?: number;
@@ -767,6 +768,7 @@ export const FullCard = React.memo(function FullCard({
   artDraggable?: boolean;
   onArtPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
   autoFit?: FullCardAutoFitMode;
+  isToken?: boolean;
 }) {
   const pig = card.side === 'P';
   const traits = traitsOverride ?? card.traits ?? [];
@@ -1031,6 +1033,14 @@ export const FullCard = React.memo(function FullCard({
           <div className={`full-card-cost ${pig ? 'snout-cost' : 'egg-cost'} ${costModClass}`.trim()}>
             {pig ? <PigSnoutSvg className="full-cost-svg" /> : <BirdEggSvg className="full-cost-svg" />}
             <span className="full-cost-num">{displayCost}</span>
+          </div>
+        )}
+        {card.type === 'unit' && (card.token || isToken) && (
+          <div
+            className={`full-card-token-label ${card.token ? 'no-cost' : ''} ${!showAtk ? 'hp-only' : ''} ${pig ? 'is-pig' : ''}`.trim()}
+            data-testid="full-card-token-label"
+          >
+            <span>Token</span>
           </div>
         )}
         {card.type === 'unit' ? (

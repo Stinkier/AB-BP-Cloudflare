@@ -4000,6 +4000,8 @@ export default function App() {
               effects={cur.effects}
               questProgress={cur.questProgress}
               stunned={cur.stunned}
+              isToken={cur.isToken}
+              madeBy={cur.madeBy}
               contextLabel={cur.contextLabel}
               canPrev={zoomSession.index > 0}
               canNext={zoomSession.index < zoomSession.items.length - 1}
@@ -4344,12 +4346,15 @@ export default function App() {
             cards={cards}
             cost={cur.cost}
             atk={cur.atk}
+            hasAtk={cur.hasAtk}
             hp={cur.hp}
             cd={cur.cd}
             traits={cur.traits}
             effects={cur.effects}
             questProgress={cur.questProgress}
             stunned={cur.stunned}
+            isToken={cur.isToken}
+            madeBy={cur.madeBy}
             contextLabel={cur.contextLabel}
             canPrev={zoomSession.index > 0}
             canNext={zoomSession.index < zoomSession.items.length - 1}

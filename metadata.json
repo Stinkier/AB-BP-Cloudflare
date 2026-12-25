@@ -2,5 +2,7 @@
   "name": "Angry Birds & Bad Piggies — Online",
   "description": "Angry Birds & Bad Piggies is a TCG that I made since May 2017. I vibe-coded this online port in Google AI Studio so you can play anywhere and finally put 3 copies of a card in your deck.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

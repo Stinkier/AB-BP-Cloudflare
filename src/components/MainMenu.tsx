@@ -20,8 +20,9 @@ import {
   setPreReleaseUpdates,
   subscribePreReleaseUpdates,
 } from '../utils/preRelease';
-import { BirdSilhouetteSvg, CardBack, InlineHpIcon, PigSilhouetteSvg } from './CardVisuals';
+import { BirdSilhouetteSvg, CardBack, PigSilhouetteSvg } from './CardVisuals';
 import { AudioIconButton } from './AudioControlsModal';
+import { ReloadedButton } from './ReloadedButton';
 
 export type SideChoice = Side | 'any';
 export type PlayMode = 'standard' | 'singleton' | 'draft';
@@ -653,34 +654,41 @@ export function MainMenu({
       className={`${shrunk ? 'menu-shrunk' : ''} menu-view-${menuView}`}
       aria-hidden={shrunk}
     >
-      {menuView === 'home' && (
-        <button
-          type="button"
-          className="audio-icon-btn menu-announcements-btn"
-          data-testid="btn-menu-announcements"
-          aria-label="Announcements"
-          title="Announcements"
-          onClick={() => setAnnouncementsOpen(true)}
-        >
-          <MegaphoneSvg />
-        </button>
+      {menuView !== 'home' && (
+        <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
       )}
-      <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
 
       {menuView === 'home' && (
         <div className="menu-home-shell">
-          {rejoinInfo && !searching && (
+          <div className="menu-top-bar">
             <button
               type="button"
-              className="menu-rejoin-banner"
-              data-testid="btn-rejoin-banner"
-              onClick={onRejoin}
+              className="audio-icon-btn menu-announcements-btn"
+              data-testid="btn-menu-announcements"
+              aria-label="Announcements"
+              title="Announcements"
+              onClick={() => setAnnouncementsOpen(true)}
             >
-              <span className="rejoin-dot" aria-hidden="true" />
-              <span className="rejoin-text">{rejoinLabel}</span>
-              <span className="rejoin-chevron" aria-hidden="true">›</span>
+              <MegaphoneSvg />
             </button>
-          )}
+
+            <div className="menu-rejoin-slot">
+              {rejoinInfo && !searching && (
+                <button
+                  type="button"
+                  className="menu-rejoin-banner"
+                  data-testid="btn-rejoin-banner"
+                  onClick={onRejoin}
+                >
+                  <span className="rejoin-dot" aria-hidden="true" />
+                  <span className="rejoin-text">{rejoinLabel}</span>
+                  <span className="rejoin-chevron" aria-hidden="true">›</span>
+                </button>
+              )}
+            </div>
+
+            <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
+          </div>
 
           <div className="menu-home-center">
             <h1 className="menu-logo-heading">
@@ -691,73 +699,36 @@ export function MainMenu({
               />
             </h1>
 
-            <div className="menu-nav-stack">
-              <button
-                type="button"
-                className="menu-btn menu-nav-btn bot-btn"
-                data-testid="nav-pve"
-                onClick={() => setMenuView('pve')}
-              >
-                <span className="nav-btn-icon" aria-hidden="true">🤖</span>
-                <span className="nav-btn-copy">
-                  <span className="nav-btn-title">Player vs. Bot</span>
-                  <span className="nav-btn-sub">Standard, Singleton &amp; Draft vs. AI</span>
-                </span>
-                <span className="nav-btn-arrow" aria-hidden="true">›</span>
-              </button>
+            <div className="menu-reloaded-stack">
+              {/* Row 1: 2 slim side-by-side comic panels */}
+              <div className="menu-row-2">
+                <ReloadedButton
+                  variant="tutorial"
+                  testId="btn-tutorial"
+                  ariaExpanded={showLevels}
+                  onClick={() => {
+                    playUiTabSelect();
+                    setShowLevels((prev) => !prev);
+                  }}
+                >
+                  <span className="reloaded-label-primary reloaded-label-slim">
+                    TUTORIAL
+                  </span>
+                </ReloadedButton>
 
-              <button
-                type="button"
-                className="menu-btn menu-nav-btn pvp-btn"
-                data-testid="nav-pvp"
-                onClick={() => setMenuView('pvp')}
-              >
-                <span className="nav-btn-icon" aria-hidden="true">⚔️</span>
-                <span className="nav-btn-copy">
-                  <span className="nav-btn-title">Player vs. Player</span>
-                  <span className="nav-btn-sub">Quick match &amp; private rooms</span>
-                </span>
-                <span className="nav-btn-arrow" aria-hidden="true">›</span>
-              </button>
-
-              <button
-                type="button"
-                className="menu-btn menu-nav-btn collection-nav-btn"
-                data-testid="btn-collection"
-                onClick={onOpenCollection}
-              >
-                <span className="nav-btn-icon" aria-hidden="true">📚</span>
-                <span className="nav-btn-copy">
-                  <span className="nav-btn-title">Collection</span>
-                  <span className="nav-btn-sub">Decks, saved drafts &amp; cards</span>
-                </span>
-                <span className="nav-btn-arrow" aria-hidden="true">›</span>
-              </button>
-
-              <button
-                type="button"
-                className="menu-btn menu-replay-compact"
-                data-testid="btn-load-replay"
-                onClick={() => {
-                  playUiTabSelect();
-                  onOpenLoadReplay();
-                }}
-              >
-                📼 Load Replay
-              </button>
-
-              <button
-                type="button"
-                className="menu-btn menu-tutorial-compact"
-                data-testid="btn-tutorial"
-                aria-expanded={showLevels}
-                onClick={() => {
-                  playUiTabSelect();
-                  setShowLevels((prev) => !prev);
-                }}
-              >
-                {showLevels ? '🎓 Tutorial ▲' : '🎓 Tutorial'}
-              </button>
+                <ReloadedButton
+                  variant="load-replay"
+                  testId="btn-load-replay"
+                  onClick={() => {
+                    playUiTabSelect();
+                    onOpenLoadReplay();
+                  }}
+                >
+                  <span className="reloaded-label-primary reloaded-label-slim">
+                    LOAD REPLAY
+                  </span>
+                </ReloadedButton>
+              </div>
 
               {showLevels && (
                 <div className="tutorial-grid" data-testid="tutorial-level-picker">
@@ -811,6 +782,108 @@ export function MainMenu({
                   </button>
                 </div>
               )}
+
+              {/* Row 2: 2 large square hero comic panels */}
+              <div className="menu-row-2">
+                <ReloadedButton
+                  variant="vs-bot"
+                  testId="nav-pve"
+                  onClick={() => setMenuView('pve')}
+                >
+                  <span className="reloaded-label-primary reloaded-label-hero">
+                    <span className="reloaded-hero-top">VS</span>
+                    <span className="reloaded-hero-bottom">BOT</span>
+                  </span>
+                </ReloadedButton>
+
+                <ReloadedButton
+                  variant="vs-player"
+                  testId="nav-pvp"
+                  onClick={() => setMenuView('pvp')}
+                >
+                  <span className="reloaded-label-primary reloaded-label-hero">
+                    <span className="reloaded-hero-top">VS</span>
+                    <span className="reloaded-hero-bottom">PLAYER</span>
+                  </span>
+                </ReloadedButton>
+              </div>
+
+              {/* Row 3: Full-width Collection banner with Chuck peeking over top-left */}
+              <ReloadedButton
+                variant="collection"
+                testId="btn-collection"
+                onClick={onOpenCollection}
+                peeking={
+                  <img
+                    src="/Home screen Chuck.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="reloaded-peek-chuck"
+                  />
+                }
+              >
+                <span className="reloaded-label-primary reloaded-label-collection">
+                  COLLECTION
+                </span>
+              </ReloadedButton>
+
+              {/* Row 4: Full-width Pack Simulator banner with Helmet Pig peeking over top-right */}
+              <ReloadedButton
+                variant="pack-simulator"
+                testId="btn-pack-simulator"
+                onClick={onOpenPackSimulator}
+                peeking={
+                  <img
+                    src="/Home screen Helmet pig.webp"
+                    alt=""
+                    aria-hidden="true"
+                    className="reloaded-peek-helmet-pig"
+                  />
+                }
+              >
+                <span className="reloaded-label-primary reloaded-label-pack">
+                  PACK SIMULATOR
+                </span>
+              </ReloadedButton>
+
+              {/* Row 5: Compact 2x2 grid of smaller utility panels */}
+              <div className="menu-row-utility">
+                <ReloadedButton
+                  variant="tabletop"
+                  testId="btn-hp-tracker"
+                  onClick={onOpenHpTracker}
+                >
+                  <span className="reloaded-label-utility">Tabletop Mode</span>
+                </ReloadedButton>
+
+                <ReloadedButton
+                  variant="card-designer"
+                  testId="btn-card-designer"
+                  onClick={onOpenCardDesigner}
+                >
+                  <span className="reloaded-label-utility">Card Designer</span>
+                </ReloadedButton>
+
+                <ReloadedButton
+                  variant="instructions"
+                  href={EXTERNAL_LINKS.instructions}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  testId="link-instructions"
+                >
+                  <span className="reloaded-label-utility">Instructions</span>
+                </ReloadedButton>
+
+                <ReloadedButton
+                  variant="database"
+                  href={EXTERNAL_LINKS.database}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  testId="link-card-database"
+                >
+                  <span className="reloaded-label-utility">Database</span>
+                </ReloadedButton>
+              </div>
             </div>
 
             {status && (
@@ -820,65 +893,9 @@ export function MainMenu({
             )}
           </div>
 
-          <div className="menu-bottom-group">
-            <button
-              type="button"
-              className="menu-btn menu-tutorial-compact menu-utility-compact menu-pack-sim-btn"
-              data-testid="btn-pack-simulator"
-              onClick={onOpenPackSimulator}
-            >
-              Pack Simulator
-            </button>
-
-            <div className="menu-utility-bar" aria-label="Tools">
-              <button
-                type="button"
-                className="menu-btn menu-tutorial-compact menu-utility-compact"
-                data-testid="btn-hp-tracker"
-                onClick={onOpenHpTracker}
-              >
-                <span className="menu-hp-tracker-label">
-                  Nest &amp; Castle
-                  <InlineHpIcon className="menu-inline-hp-icon" />
-                  Tracker
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className="menu-btn menu-tutorial-compact menu-utility-compact"
-                data-testid="btn-card-designer"
-                onClick={onOpenCardDesigner}
-              >
-                Card Designer
-              </button>
-            </div>
-
-            <footer className="menu-footer-bar" aria-label="External resources">
-              <a
-                className="menu-footer-link"
-                href={EXTERNAL_LINKS.instructions}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="link-instructions"
-              >
-                📖 Instructions
-              </a>
-              <a
-                className="menu-footer-link"
-                href={EXTERNAL_LINKS.database}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="link-card-database"
-              >
-                🗂️ Card Database
-              </a>
-            </footer>
-
-            <p className="menu-disclaimer" data-testid="menu-disclaimer">
-              Unofficial, non-commercial fan project since May 2017. Not affiliated with or endorsed by Rovio Entertainment.
-            </p>
-          </div>
+          <p className="menu-disclaimer" data-testid="menu-disclaimer">
+            Unofficial, non-commercial fan project since May 2017. Not affiliated with or endorsed by Rovio Entertainment.
+          </p>
         </div>
       )}
 

@@ -37,6 +37,7 @@ export interface ReplayUnitSnapshot {
   readonly wardLabel?: string;
   readonly stunned: boolean;
   readonly token: boolean;
+  readonly madeBy?: string;
   readonly copiedKey?: string;
   readonly modifiers: readonly string[];
 }

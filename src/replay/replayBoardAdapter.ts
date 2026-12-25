@@ -50,6 +50,7 @@ export function replayUnitToUnitView(
     ...(u.wardLabel ? { wardLabel: u.wardLabel } : {}),
     stunned: u.stunned,
     token: u.token,
+    ...(u.madeBy ? { madeBy: u.madeBy } : {}),
     ...(u.copiedKey ? { copiedKey: u.copiedKey } : {}),
     effects: u.modifiers.map(parseModifierEffect),
   };

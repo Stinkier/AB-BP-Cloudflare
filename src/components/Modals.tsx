@@ -17,6 +17,8 @@ export function ZoomModal({
   effects,
   questProgress,
   stunned,
+  isToken,
+  madeBy,
   contextLabel,
   canPrev = false,
   canNext = false,
@@ -36,6 +38,8 @@ export function ZoomModal({
   effects?: ActiveEffect[];
   questProgress?: QuestProgressInfo;
   stunned?: boolean;
+  isToken?: boolean;
+  madeBy?: string;
   contextLabel?: string;
   canPrev?: boolean;
   canNext?: boolean;
@@ -143,8 +147,19 @@ export function ZoomModal({
               </section>
             )}
 
+            {madeBy && (card.token || isToken) && (
+              <div
+                className="zoom-made-by"
+                data-testid="zoom-made-by"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="zoom-made-by-label">Made by</span>{' '}
+                <span className="zoom-made-by-src">{madeBy}</span>
+              </div>
+            )}
+
             <div className="zoom-modal-box" onClick={(e) => e.stopPropagation()}>
-              <FullCard card={card} cost={cost} atk={atk} hasAtk={hasAtk} hp={hp} cd={cd} traits={traits} />
+              <FullCard card={card} cost={cost} atk={atk} hasAtk={hasAtk} hp={hp} cd={cd} traits={traits} isToken={isToken} />
             </div>
 
             {glossaryItems.length > 0 && (

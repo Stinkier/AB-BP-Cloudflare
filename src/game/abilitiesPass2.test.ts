@@ -5,12 +5,14 @@ import assert from 'node:assert/strict';
 import { CARD_CATALOG } from './cardCatalog';
 import { CARDS, publicCards, type Side } from './cards';
 import { DECKS } from './decks';
-import { act, newGame, takeEvents, view, type GameState, type UnitInstance } from './engine';
+import { act, newGame, putSigil, takeEvents, view, type GameState, type UnitInstance } from './engine';
 import { chooseBotAction } from './bot';
 import { simFromView, simLegalLanes } from './botSim';
 import { getDescScale } from '../utils/cardText';
 import { getCardGlossaryItems } from '../utils/cardGlossary';
 import { BoardView } from '../components/BoardView';
+import { FullCard } from '../components/CardVisuals';
+import { ZoomModal } from '../components/Modals';
 
 function ok(r: { ok: boolean; error?: string }) {
   assert.equal(r.ok, true, r.error || 'expected ok');
@@ -1207,5 +1209,239 @@ test('Magnet grants +1 snout this round only and keeps turn active', () => {
   assert.equal(S.eggs.P, 4);
   assert.equal(S.turn, 'P', 'Playing Magnet does not end turn');
 });
+
+test('Illusionist only targets a different bird and makes an exact token copy with madeBy', () => {
+  // 1. Cannot target itself or another Illusionist
+  const S1 = mk(6, 'B');
+  put(S1, 'B', 1, 'illusionist');
+  const illUid = give(S1, 'B', 'illusionist');
+  ok(act(S1, 'B', { type: 'play', uid: illUid, lane: 2 }, 100));
+  assert.equal(S1.pending, null, 'Should not prompt when only self/another Illusionist is on board');
+  assert.equal(S1.players.B.lanes[2], null);
+  assert.equal(S1.players.B.lanes[3], null);
+
+  // 2. When only Red + Illusionist are on board, auto-selects Red and jumps straight to choosing lane
+  const S2 = mk(6, 'B');
+  const target = put(S2, 'B', 1, 'red'); // 1|3
+  target.baseAtk = 3;
+  target.atk = 3;
+  target.hp = 5;
+  target.bubble = true;
+  target.lifesteal = true;
+  target.ward = { kind: 'resource', amount: 2 };
+  const illUid2 = give(S2, 'B', 'illusionist');
+  ok(act(S2, 'B', { type: 'play', uid: illUid2, lane: 2 }, 100));
+  assert.ok(S2.pending, 'Should prompt to choose a lane for Red copy');
+  assert.deepEqual(
+    S2.pending!.options.map((o) => o.key),
+    ['l:3', 'l:4'],
+    'Auto-selected Red (the only different bird) and skipped straight to lane selection'
+  );
+  ok(act(S2, 'B', { type: 'choose', key: 'l:3' }, 101));
+  const copy = S2.players.B.lanes[2];
+  assert.ok(copy, 'Copy should be spawned in lane 3');
+  assert.equal(copy!.key, 'red');
+  assert.equal(copy!.token, true, 'Copied unit must be a token');
+  assert.equal(copy!.madeBy, 'Illusionist');
+  assert.equal(copy!.atk, 2, 'ceil(3/2) = 2');
+  assert.equal(copy!.hp, 3, 'ceil(5/2) = 3');
+  assert.equal(copy!.bubble, true);
+  assert.equal(copy!.lifesteal, true);
+  assert.deepEqual(copy!.ward, { kind: 'resource', amount: 2 });
+
+  const v = view(S2, 'B');
+  assert.equal(v.me.lanes[2]?.token, true);
+  assert.equal(v.me.lanes[2]?.madeBy, 'Illusionist');
+
+  // 3. With another Illusionist + Red + Chuck on board, neither Illusionist can be targeted
+  const S3 = mk(6, 'B');
+  put(S3, 'B', 1, 'red');
+  put(S3, 'B', 2, 'chuck');
+  put(S3, 'B', 3, 'illusionist');
+  const illUid3 = give(S3, 'B', 'illusionist');
+  ok(act(S3, 'B', { type: 'play', uid: illUid3, lane: 4 }, 100));
+  assert.equal(S3.pending, null, 'No open lane left to copy into');
+  const S4 = mk(6, 'B');
+  put(S4, 'B', 1, 'red');
+  put(S4, 'B', 2, 'illusionist');
+  const illUid4 = give(S4, 'B', 'illusionist');
+  ok(act(S4, 'B', { type: 'play', uid: illUid4, lane: 3 }, 100));
+  assert.equal(S4.pending, null, 'Auto-selected sole valid target Red and sole open lane 4');
+  assert.equal(S4.players.B.lanes[3]?.key, 'red');
+  assert.equal(S4.players.B.lanes[3]?.token, true);
+  assert.equal(S4.players.B.lanes[3]?.madeBy, 'Illusionist');
+});
+
+test("Capt'n revives a non-token bird as a 1|1 token copy once and does not loop on copied tokens", () => {
+  // 1. Non-token bird dies -> Capt'n spawns 1|1 token copy with madeBy: "Capt'n"
+  //    Then that token copy dies -> Capt'n does NOT trigger again
+  const S = mk(8, 'P');
+  put(S, 'B', 1, 'captn');
+  const red = put(S, 'B', 2, 'red'); // non-token bird reduced to 2 HP so Dynamite destroys it
+  red.hp = 2;
+  const dmg1 = give(S, 'P', 'dynamite');
+  ok(act(S, 'P', { type: 'play', uid: dmg1, target: 'u:B:2' }, 100));
+  const revive1 = S.players.B.lanes[1];
+  assert.ok(revive1, "Capt'n should spawn a 1|1 copy of destroyed non-token Red");
+  assert.equal(revive1!.key, 'red');
+  assert.equal(revive1!.token, true, "Capt'n copy must be a token");
+  assert.equal(revive1!.madeBy, "Capt'n");
+  assert.equal(revive1!.atk, 1);
+  assert.equal(revive1!.hp, 1);
+
+  // Destroy the Capt'n-made token copy -> must NOT trigger Capt'n again
+  S.turn = 'P';
+  S.eggs.P = 8;
+  const dmg2 = give(S, 'P', 'dynamite');
+  ok(act(S, 'P', { type: 'play', uid: dmg2, target: 'u:B:2' }, 110));
+  assert.equal(S.players.B.lanes[1], null, "Capt'n must not trigger on a token copy");
+
+  // 2. Illusionist copy destroyed while Capt'n is on board -> must NOT trigger Capt'n
+  const S2 = mk(8, 'B');
+  put(S2, 'B', 1, 'captn');
+  put(S2, 'B', 2, 'red');
+  const illUid = give(S2, 'B', 'illusionist');
+  ok(act(S2, 'B', { type: 'play', uid: illUid, lane: 3 }, 100));
+  if (S2.pending) ok(act(S2, 'B', { type: 'choose', key: 'u:B:2' }, 101));
+  if (S2.pending) ok(act(S2, 'B', { type: 'choose', key: 'l:4' }, 102));
+  assert.equal(S2.players.B.lanes[3]?.token, true);
+  S2.turn = 'P';
+  S2.eggs.P = 8;
+  const dmg3 = give(S2, 'P', 'dynamite');
+  ok(act(S2, 'P', { type: 'play', uid: dmg3, target: 'u:B:4' }, 110));
+  assert.equal(S2.players.B.lanes[3], null, "Capt'n must not trigger on Illusionist token copy");
+
+  // 3. Duplication station copy is marked as token with madeBy
+  const S3 = mk(8, 'B');
+  putSigil(S3, 'B', 0, 'duplication_station');
+  const redUid = give(S3, 'B', 'red');
+  ok(act(S3, 'B', { type: 'play', uid: redUid, lane: 1 }, 100));
+  if (S3.pending) ok(act(S3, 'B', { type: 'choose', key: 'l:2' }, 101));
+  const dupCopy = S3.players.B.lanes[1];
+  assert.ok(dupCopy, 'Duplication station should create a copy');
+  assert.equal(dupCopy!.token, true, 'Duplication station copy must be a token');
+  assert.equal(dupCopy!.madeBy, 'Duplication station');
+});
+
+test('FullCard renders vertical Token label and ZoomModal renders Made by tooltip for copied and pure tokens', () => {
+  const pub = publicCards();
+  const copiedHtml = renderToStaticMarkup(
+    React.createElement(ZoomModal, {
+      cardKey: 'red',
+      cards: pub,
+      cost: 1,
+      atk: 1,
+      hasAtk: true,
+      hp: 1,
+      isToken: true,
+      madeBy: "Capt'n",
+      onClose: () => {},
+    })
+  );
+  assert.ok(copiedHtml.includes('data-testid="full-card-token-label"'), 'Copied token shows Token label');
+  assert.ok(copiedHtml.includes('full-card-cost'), 'Copied token keeps cost visible');
+  assert.ok(copiedHtml.includes('data-testid="zoom-made-by"'), 'Shows Made by tooltip');
+  assert.ok(copiedHtml.includes('Made by'), 'Tooltip text includes Made by');
+  assert.ok(copiedHtml.includes("Capt&#x27;n") || copiedHtml.includes("Capt'n"), 'Tooltip includes creator name');
+
+  const normalHtml = renderToStaticMarkup(
+    React.createElement(FullCard, { card: pub.red, cost: 1, atk: 1, hasAtk: true, hp: 3, isToken: false })
+  );
+  assert.ok(!normalHtml.includes('data-testid="full-card-token-label"'), 'Non-token does not show Token label');
+});
+
+test('Copying no-Atk and 0-Atk units preserves Atk symbol rules', () => {
+  const pub = publicCards();
+
+  // 1. Unbuffed no-Atk unit (Egg) copied by Illusionist -> still NO Atk symbol
+  const S1 = mk(6, 'B');
+  put(S1, 'B', 1, 'egg'); // atk: undefined, hasAtk: false
+  const ill1 = give(S1, 'B', 'illusionist');
+  ok(act(S1, 'B', { type: 'play', uid: ill1, lane: 2 }, 100));
+  if (S1.pending) ok(act(S1, 'B', { type: 'choose', key: 'l:3' }, 101));
+  const eggCopy = S1.players.B.lanes[2];
+  assert.ok(eggCopy, 'Egg copy spawned');
+  assert.equal(eggCopy!.atk, 0);
+  assert.equal(eggCopy!.hasAtk, false, 'Unbuffed no-Atk copy must not gain an Atk symbol');
+  assert.equal(view(S1, 'B').me.lanes[2]?.hasAtk, false);
+  const eggCopyHtml = renderToStaticMarkup(
+    React.createElement(FullCard, { card: pub.egg, cost: 0, atk: 0, hasAtk: false, hp: 2, isToken: true })
+  );
+  assert.ok(!eggCopyHtml.includes('full-atk'), 'Copied unbuffed Egg hides Atk symbol');
+
+  // 2. No-Atk unit buffed then reduced back to 0 Atk, copied by Illusionist -> KEEPS Atk symbol showing 0
+  const S2 = mk(6, 'B');
+  const egg2 = put(S2, 'B', 1, 'egg');
+  egg2.hasAtk = true;
+  egg2.baseAtk = 0;
+  egg2.atk = 0;
+  egg2.atkMods = [{ kind: 'add', amount: 2 }, { kind: 'add', amount: -2 }];
+  const ill2 = give(S2, 'B', 'illusionist');
+  ok(act(S2, 'B', { type: 'play', uid: ill2, lane: 2 }, 100));
+  if (S2.pending) ok(act(S2, 'B', { type: 'choose', key: 'l:3' }, 101));
+  const egg2Copy = S2.players.B.lanes[2];
+  assert.ok(egg2Copy, 'Buffed-then-0 Egg copy spawned');
+  assert.equal(egg2Copy!.atk, 0);
+  assert.equal(egg2Copy!.hasAtk, true, 'Once a no-Atk card had Atk, its copy at 0 Atk keeps the Atk symbol');
+  assert.equal(view(S2, 'B').me.lanes[2]?.hasAtk, true);
+  const egg2CopyHtml = renderToStaticMarkup(
+    React.createElement(FullCard, { card: pub.egg, cost: 0, atk: 0, hasAtk: true, hp: 2, isToken: true })
+  );
+  assert.ok(egg2CopyHtml.includes('full-atk'), 'Copied buffed-then-0 Egg keeps Atk symbol showing 0');
+
+  // 3. Base-Atk unit (Red 1|3) reduced to 0 Atk, copied by Illusionist -> KEEPS Atk symbol showing 0
+  const S3 = mk(6, 'B');
+  const red = put(S3, 'B', 1, 'red');
+  red.atk = 0;
+  red.atkMods = [{ kind: 'add', amount: -1 }];
+  const ill3 = give(S3, 'B', 'illusionist');
+  ok(act(S3, 'B', { type: 'play', uid: ill3, lane: 2 }, 100));
+  if (S3.pending) ok(act(S3, 'B', { type: 'choose', key: 'l:3' }, 101));
+  const redCopy = S3.players.B.lanes[2];
+  assert.ok(redCopy, '0-Atk Red copy spawned');
+  assert.equal(redCopy!.atk, 0);
+  assert.equal(redCopy!.hasAtk, true, 'Base-Atk unit reduced to 0 keeps Atk symbol when copied');
+  assert.equal(view(S3, 'B').me.lanes[2]?.hasAtk, true);
+
+  // 4. Unbuffed no-Atk unit (Egg) copied by Duplication station -> NO Atk symbol
+  const S4 = mk(6, 'B');
+  putSigil(S4, 'B', 0, 'duplication_station');
+  const eggUid = give(S4, 'B', 'egg');
+  ok(act(S4, 'B', { type: 'play', uid: eggUid, lane: 1 }, 100));
+  if (S4.pending) ok(act(S4, 'B', { type: 'choose', key: 'l:2' }, 101));
+  const dupEgg = S4.players.B.lanes[1];
+  assert.ok(dupEgg, 'Duplication station Egg copy spawned');
+  assert.equal(dupEgg!.hasAtk, false, 'Non-exact copy of no-Atk unit has no Atk symbol');
+  assert.equal(dupEgg!.token, true);
+  assert.equal(dupEgg!.madeBy, 'Duplication station');
+});
+
+test('Revitalization gives +4 Hp to up to 2 targets including two units of the same name', () => {
+  assert.equal(CARDS.revitalization.text, 'Give +4 Hp to up to 2 targets.');
+  const S = mk(6, 'P');
+  const p1 = put(S, 'P', 1, 'pig'); // base 1|1
+  const p2 = put(S, 'P', 2, 'pig'); // same name
+  const startHp1 = p1.hp;
+  const startHp2 = p2.hp;
+  const revUid = give(S, 'P', 'revitalization');
+  ok(act(S, 'P', { type: 'play', uid: revUid }, 100));
+  assert.ok(S.pending, 'Should prompt for target 1 of 2');
+  ok(act(S, 'P', { type: 'choose', key: 'u:P:1' }, 101));
+  assert.ok(S.pending, 'Should prompt for target 2 of 2');
+  assert.ok(
+    S.pending!.options.some((o) => o.key === 'u:P:2'),
+    'Second unit with the same name must remain selectable'
+  );
+  assert.ok(
+    !S.pending!.options.some((o) => o.key === 'u:P:1'),
+    'Exact same target slot cannot be picked twice'
+  );
+  ok(act(S, 'P', { type: 'choose', key: 'u:P:2' }, 102));
+  assert.equal(S.pending, null);
+  assert.equal(p1.hp, startHp1 + 4);
+  assert.equal(p2.hp, startHp2 + 4);
+});
+
+
 
 

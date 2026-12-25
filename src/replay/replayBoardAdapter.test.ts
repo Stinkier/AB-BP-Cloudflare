@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { publicCards } from '../game/cards';
-import { buildReplayBoardView, buildReplayHandInspectSequence } from './replayBoardAdapter';
+import { buildBoardInspectSequence } from '../utils/cardGlossary';
+import {
+  buildReplayBoardView,
+  buildReplayHandInspectSequence,
+  replayUnitToUnitView,
+} from './replayBoardAdapter';
 import type { ReplayData } from './replayTypes';
 
 const CARDS = publicCards();
@@ -231,5 +236,41 @@ describe('replayBoardAdapter', () => {
     assert.ok(seq.items[0].effects && seq.items[0].effects[0].source === 'Cost modifier');
     assert.match(seq.items[0].effects[0].text, /-4 eggs \(base cost: 5 eggs\)/);
     assert.equal(seq.items[1].effects, undefined);
+  });
+
+  it('preserves token and madeBy metadata for replay board inspection', () => {
+    const unitView = replayUnitToUnitView(
+      {
+        uid: 501,
+        key: 'red',
+        name: 'Red',
+        atk: 1,
+        baseAtk: 1,
+        hasAtk: true,
+        hp: 2,
+        baseHp: 3,
+        traits: [],
+        stunned: false,
+        token: true,
+        madeBy: 'Illusionist',
+        modifiers: [],
+      },
+      CARDS
+    );
+    assert.ok(unitView);
+    assert.equal(unitView.token, true);
+    assert.equal(unitView.madeBy, 'Illusionist');
+
+    const replay = sampleReplay();
+    const vm = buildReplayBoardView(replay, 1, 'B', CARDS);
+    vm.displayBoard.me.lanes[0] = unitView;
+    const seq = buildBoardInspectSequence(vm.displayBoard, 'B', CARDS, {
+      kind: 'unit',
+      owner: 'me',
+      lane: 1,
+    });
+    const inspected = seq.items[seq.startIndex];
+    assert.equal(inspected.isToken, true);
+    assert.equal(inspected.madeBy, 'Illusionist');
   });
 });

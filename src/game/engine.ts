@@ -115,6 +115,7 @@ export interface UnitInstance {
   origKey?: string;
   copiedKey?: string;
   token: boolean;
+  madeBy?: string;
   baseAtk?: number;
   atkMods?: AtkMod[];
   hasAtk?: boolean;
@@ -518,6 +519,7 @@ export interface UnitView {
   wardLabel?: string;
   stunned: boolean;
   token: boolean;
+  madeBy?: string;
   copiedKey?: string;
   cantMultiTarget?: boolean;
   effects: ActiveEffect[];
@@ -1376,7 +1378,7 @@ function discardFrom(
   emit(S, { k: 'discard', side, uid: orig.uid, key: orig.key, srcKind });
 }
 
-function mkUnit(S: GameState, key: string, { uid, token = false }: { uid?: number; token?: boolean } = {}): UnitInstance {
+function mkUnit(S: GameState, key: string, { uid, token = false, madeBy }: { uid?: number; token?: boolean; madeBy?: string } = {}): UnitInstance {
   const d = CARDS[key];
   S.seq = (S.seq || 0) + 1;
   const baseA = d.atk ?? 0;
@@ -1384,6 +1386,7 @@ function mkUnit(S: GameState, key: string, { uid, token = false }: { uid?: numbe
     uid: uid ?? ++S.uidc,
     key,
     token,
+    ...(madeBy ? { madeBy } : {}),
     baseAtk: baseA,
     atkMods: [],
     hasAtk: d.atk != null,
@@ -2454,7 +2457,7 @@ function recordQuestOnCardPlay(
           completed,
         });
         if (completed) {
-          completeQuestSigil(S, 'B', sIdx, [{ t: 'token', spec: 'bird_4_5', side: 'B' }]);
+          completeQuestSigil(S, 'B', sIdx, [{ t: 'token', spec: 'bird_4_5', side: 'B', src: CARDS[s.key].name }]);
         }
       } else if (s.key === 'the_cellar_of_dynamite' && spentCost >= 1 && spentCost <= 9) {
         const bit = 1 << (spentCost - 1);
@@ -3251,7 +3254,7 @@ function destroyUnitsBatch(
     if (sSide === 'P' && s.key === 'graveyard') {
       for (const { side, lane, u } of actuallyDestroyed) {
         if (side === 'P' && !u.token) {
-          sigilTasks.push({ t: 'token', spec: 'pig_2_1', side, lane, here: true });
+          sigilTasks.push({ t: 'token', spec: 'pig_2_1', side, lane, here: true, src: CARDS[s.key].name });
         }
       }
     }
@@ -3276,7 +3279,7 @@ function destroyUnitsBatch(
           S.players.B.discard.push({ uid: s.uid, key: s.key });
           S.players.B.sigils[slotIdx] = null;
           log(S, `${CARDS[s.key].name} Quest complete!`);
-          sigilTasks.push({ t: 'token', spec: 'bird_6_5', side: 'B' });
+          sigilTasks.push({ t: 'token', spec: 'bird_6_5', side: 'B', src: CARDS[s.key].name });
         }
       }
     }
@@ -3355,7 +3358,9 @@ export function putUnit(
   const unit = withTraceSummonOrigin('put', () => {
     const created = mkUnit(S, key, opts);
     created.playedRound = S.round;
-    if (opts.overrideAtk != null) setBaseAtkReset(created, opts.overrideAtk);
+    if (opts.overrideAtk != null) {
+      setBaseAtkReset(created, opts.overrideAtk, opts.overrideAtk > 0 || CARDS[key]?.atk != null);
+    }
     if (opts.overrideHp != null) created.hp = opts.overrideHp;
     if (opts.halfBaseAtk != null) created.halfBaseAtk = opts.halfBaseAtk;
     if (opts.halfBaseHp != null) created.halfBaseHp = opts.halfBaseHp;
@@ -3381,6 +3386,7 @@ export function summonUnit(
   opts: {
     uid?: number;
     token?: boolean;
+    madeBy?: string;
     stunned?: boolean;
     exactFrom?: UnitInstance | StoredUnitSnapshot;
     overrideAtk?: number;
@@ -3395,7 +3401,7 @@ export function summonUnit(
   const P = S.players[side];
   if (P.lanes[lane - 1]) return null;
   const d = CARDS[key];
-  const unit = mkUnit(S, key, { uid: opts.uid, token: opts.token });
+  const unit = mkUnit(S, key, { uid: opts.uid, token: opts.token, madeBy: opts.madeBy });
   unit.playedRound = S.round;
   const onPlayEntries = collectUnitOnPlayTriggerEntries(S, side, unit.uid, lane, unit.key, false);
   if (opts.exactFrom) {
@@ -3430,7 +3436,12 @@ export function summonUnit(
     if (opts.exactFrom.grantedTraits) unit.grantedTraits = [...opts.exactFrom.grantedTraits];
     unit.effects = (opts.exactFrom.effects || []).map((ef) => ({ ...ef }));
   }
-  if (opts.overrideAtk != null) setBaseAtkReset(unit, opts.overrideAtk);
+  if (opts.overrideAtk != null) {
+    const keepHasAtk = opts.exactFrom
+      ? Boolean(unit.hasAtk || opts.overrideAtk > 0)
+      : opts.overrideAtk > 0 || d?.atk != null;
+    setBaseAtkReset(unit, opts.overrideAtk, keepHasAtk);
+  }
   if (opts.overrideHp != null) unit.hp = opts.overrideHp;
   if (opts.halfBaseAtk != null) unit.halfBaseAtk = opts.halfBaseAtk;
   if (opts.halfBaseHp != null) unit.halfBaseHp = opts.halfBaseHp;
@@ -3585,10 +3596,11 @@ export function copyUnit(
   side: Side,
   lane: number,
   source: UnitInstance,
-  opts: { exact?: boolean; overrideAtk?: number; overrideHp?: number; noDrain?: boolean } = {}
+  opts: { exact?: boolean; overrideAtk?: number; overrideHp?: number; noDrain?: boolean; madeBy?: string } = {}
 ): UnitInstance | null {
   return summonUnit(S, side, lane, source.key, {
-    token: false,
+    token: true,
+    madeBy: opts.madeBy,
     exactFrom: opts.exact ? source : undefined,
     overrideAtk: opts.overrideAtk,
     overrideHp: opts.overrideHp,
@@ -5555,7 +5567,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         }
       }
     }
-    const unit = mkUnit(S, key, { token: true });
+    const unit = mkUnit(S, key, { token: true, madeBy: t.src });
     unit.playedRound = S.round;
     const onPlayEntries = collectUnitOnPlayTriggerEntries(S, t.side!, unit.uid, lane, unit.key, false);
     if (resolved.overrideAtk != null) setBaseAtkReset(unit, resolved.overrideAtk);
@@ -5582,7 +5594,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         : []),
     ];
     if (t.count && t.count > 1) {
-      followUps.push({ t: 'token', spec: t.spec, side: t.side, count: t.count - 1 });
+      followUps.push({ t: 'token', spec: t.spec, side: t.side, count: t.count - 1, src: t.src });
     }
     if (followUps.length) pushSeq(S, followUps);
   },
@@ -6635,7 +6647,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
     const spawnOne = (lane: number) => {
       if (P.lanes[lane - 1]) return null;
-      const unit = mkUnit(S, key, { token: true });
+      const unit = mkUnit(S, key, { token: true, madeBy: t.src });
       unit.playedRound = S.round;
       const onPlayEntries = collectUnitOnPlayTriggerEntries(S, targetSide, unit.uid, lane, unit.key, false);
       const finalAtk = t.overrideAtk ?? resolved.overrideAtk;
@@ -6944,7 +6956,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       }
     }
     withTraceSummonOrigin('copy', () => {
-      summonUnit(S, side, lane, found.key, { noDrain: true });
+      summonUnit(S, side, lane, found.key, { token: true, madeBy: t.src, noDrain: true });
     });
   },
 
@@ -6975,8 +6987,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return CARDS[u.key]?.atk ?? 0;
     };
     if (!t.step) {
+      const srcU = findUnit(S, t);
+      const srcDefName = (srcU && CARDS[srcU.key]?.name) || t.src;
       const mine = unitsOf(S, side).filter(
-        (x) => (t.scope !== 'otherOwnUnit' || x.u.uid !== t.uid) && legalLanes(S, side, x.u.key, copyAtkFor(x.u)).length > 0
+        (x) =>
+          (t.scope !== 'otherOwnUnit' ||
+            (x.u.uid !== t.uid && (!srcDefName || CARDS[x.u.key]?.name !== srcDefName))) &&
+          legalLanes(S, side, x.u.key, copyAtkFor(x.u)).length > 0
       );
       if (!mine.length) return;
       if (!t.choice) {
@@ -7008,6 +7025,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           hp: curH,
           tmpAtk: 0,
           pierce: isPiercing(S, side, lane, u),
+          bubble: hasBubble(u),
+          lifesteal: hasLifesteal(u),
+          ward: getUnitWard(u),
           ...(u.cantMultiTarget ? { cantMultiTarget: true } : {}),
           grantedTraits: u.grantedTraits ? [...u.grantedTraits] : [],
           effects: (u.effects || []).filter((e) => !e.temporary).map((e) => ({ ...e })),
@@ -7053,6 +7073,8 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     }
     withTraceSummonOrigin('copy', () => {
       summonUnit(S, side, lane, t.key!, {
+        token: true,
+        madeBy: t.src,
         exactFrom: t.storedUnit,
         overrideAtk: t.overrideAtk ?? t.copyStats?.atk,
         overrideHp: t.overrideHp ?? t.copyStats?.hp,
@@ -7081,7 +7103,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     }
     const bonus = extraCardDamage(S, side, t.uid, t.trickDmgBonus ?? 0);
     const P = S.players[side];
-    const unit = mkUnit(S, TOKEN_SPECS.bird_1_1, { token: true });
+    const unit = mkUnit(S, TOKEN_SPECS.bird_1_1, { token: true, madeBy: t.src || 'Dramatic entrance' });
     unit.playedRound = S.round;
     const onPlayEntries = collectUnitOnPlayTriggerEntries(S, side, unit.uid, lane, unit.key, false);
     P.lanes[lane - 1] = unit;
@@ -8694,6 +8716,8 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     }
     withTraceSummonOrigin('copy', () => {
       summonUnit(S, side, lane, t.storedUnit!.key, {
+        token: true,
+        madeBy: t.src || 'Dramatic return',
         exactFrom: t.storedUnit,
         overrideAtk: t.storedUnit!.atk + 3,
         overrideHp: t.storedUnit!.hp + 4,
@@ -8770,7 +8794,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     if (t.token || !t.key || !t.targetLane) return;
     if (!canEnterSpecificLane(S, side, t.targetLane, { isPlay: true, unitAtk: 1 })) return;
     withTraceSummonOrigin('revive', () => {
-      summonUnit(S, side, t.targetLane!, t.key!, { overrideAtk: 1, overrideHp: 1, noDrain: true });
+      summonUnit(S, side, t.targetLane!, t.key!, {
+        token: true,
+        madeBy: t.src || "Capt'n",
+        overrideAtk: 1,
+        overrideHp: 1,
+        noDrain: true,
+      });
     });
   },
 
@@ -8801,7 +8831,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       log(S, `${CARDS[sig.key].name} is destroyed to copy ${CARDS[copyKey].name}.`);
       if (lanes.length === 1) {
         withTraceSummonOrigin('copy', () => {
-          summonUnit(S, side, lanes[0], copyKey!, { noDrain: true });
+          summonUnit(S, side, lanes[0], copyKey!, { token: true, madeBy: t.src || CARDS[sig.key].name, noDrain: true });
         });
         return;
       }
@@ -8819,7 +8849,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     }
     const lane = parseLaneChoice(t.choice);
     withTraceSummonOrigin('copy', () => {
-      summonUnit(S, side, lane, copyKey!, { noDrain: true });
+      summonUnit(S, side, lane, copyKey!, { token: true, madeBy: t.src || 'Duplication station', noDrain: true });
     });
   },
 
@@ -10921,6 +10951,7 @@ export function view(S: GameState, side: Side): PlayerView {
       ...(uWard ? { wardLabel: formatWardBadge(uWard) } : {}),
       stunned: isStunned(S, u),
       token: u.token,
+      ...(u.madeBy ? { madeBy: u.madeBy } : {}),
       ...(u.copiedKey ? { copiedKey: u.copiedKey } : {}),
       ...(u.cantMultiTarget ? { cantMultiTarget: true } : {}),
       effects: activeEffectsOf(S, s, l, u),

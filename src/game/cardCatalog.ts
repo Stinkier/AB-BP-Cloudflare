@@ -2302,7 +2302,7 @@ export const CARD_CATALOG: Record<string, CatalogEntry> = {
     "cost": 3,
     "rarity": "R",
     "emoji": "🎩✨",
-    "text": "Play: make an exact copy of target bird with half of its Atk|Hp, rounded up.",
+    "text": "Play: make an exact copy of a different target bird with half of its Atk|Hp, rounded up.",
     "atk": 2,
     "hp": 1
   },
@@ -4655,7 +4655,7 @@ export const CARD_CATALOG: Record<string, CatalogEntry> = {
     "cost": 4,
     "rarity": "C",
     "emoji": "💚✨",
-    "text": "Give +4 Hp to up to 2 different targets."
+    "text": "Give +4 Hp to up to 2 targets."
   },
   "shaman": {
     "type": "unit",

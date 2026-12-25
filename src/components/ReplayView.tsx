@@ -1443,6 +1443,8 @@ export function ReplayView({
             effects={cur.effects}
             questProgress={cur.questProgress}
             stunned={cur.stunned}
+            isToken={cur.isToken}
+            madeBy={cur.madeBy}
             contextLabel={cur.contextLabel}
             canPrev={zoomSession.index > 0}
             canNext={zoomSession.index < zoomSession.items.length - 1}

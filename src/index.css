@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'AngryBirdsTitle';
+  src: url('/angrybirds-regular.ttf') format('truetype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -10,7 +18,7 @@
   --text-color: #111111;
   --highlight: #ffd700;
   --card-ratio: 3.5 / 2.5;
-  --font-display: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-display: 'AngryBirdsTitle', 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
@@ -275,9 +283,9 @@ html, body, #root {
 }
 
 .menu-btn.bot-btn {
-  background: #ffb300;
-  border-color: #e65100;
-  color: #2b1700;
+  background: #a16a2b;
+  border-color: #6d471c;
+  color: #ffffff;
 }
 
 .menu-btn.orange {
@@ -463,8 +471,8 @@ html, body, #root {
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  background: #0288d1;
-  border-color: #014377;
+  background: #4a7078;
+  border-color: #2d494f;
   color: #fff;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
 }
@@ -535,6 +543,7 @@ html, body, #root {
   font-family: var(--font-display);
   font-size: 21px;
   font-weight: 700;
+  letter-spacing: 0.03em;
   color: #16232e;
   white-space: nowrap;
 }
@@ -636,6 +645,7 @@ html, body, #root {
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 700;
+  letter-spacing: 0.03em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -687,6 +697,7 @@ html, body, #root {
   font-family: var(--font-display);
   font-size: 17px;
   font-weight: 700;
+  letter-spacing: 0.03em;
   color: #16232e;
 }
 
@@ -5684,6 +5695,40 @@ html, body, #root {
   z-index: 2;
 }
 
+.full-card-token-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 23%;
+  bottom: 40%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.full-card-token-label.is-pig {
+  top: 18.5%;
+}
+
+.full-card-token-label.hp-only {
+  bottom: 22%;
+}
+
+.full-card-token-label.no-cost {
+  top: 4%;
+}
+
+.full-card-token-label > span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: #7c4a1e;
+  font-size: 5.0cqw;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .full-card-type {
   position: absolute;
   left: 50%;
@@ -5832,6 +5877,31 @@ html, body, #root {
 
 .zoom-active-effect-val {
   color: #f8fafc;
+}
+
+.zoom-made-by {
+  align-self: flex-end;
+  max-width: 100%;
+  background: rgba(12, 18, 32, 0.92);
+  border: 2.5px solid #8b5a2b;
+  border-radius: 13px;
+  padding: 7px 13px;
+  color: #f8fafc;
+  font-size: clamp(14.5px, 3.8vw, 17.5px);
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  animation: zoomModalPop 0.16s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.zoom-made-by-label {
+  color: #d6a474;
+  font-weight: 800;
+}
+
+.zoom-made-by-src {
+  color: #f8fafc;
+  font-weight: 800;
 }
 
 .zoom-active-effects-box.is-quest-progress {
@@ -6571,7 +6641,14 @@ html, body, #root {
 /* ======================================================================
    MOBILE-FIRST HOME, PvE & PvP NAVIGATION SHELL
    ====================================================================== */
-#main-menu.menu-view-home,
+#main-menu.menu-view-home {
+  justify-content: flex-start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+}
+
 #main-menu.menu-view-pve,
 #main-menu.menu-view-pvp {
   justify-content: flex-start;
@@ -6581,16 +6658,51 @@ html, body, #root {
 }
 
 .menu-home-shell {
-  width: min(100%, 400px);
-  max-width: 100%;
-  height: 100%;
-  min-height: 0;
+  width: 100%;
+  max-width: 460px;
+  min-height: 100%;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.menu-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 30;
+}
+
+.menu-rejoin-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#main-menu.menu-view-home .menu-announcements-btn,
+#main-menu.menu-view-home .menu-audio-btn {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  flex: 0 0 auto;
+}
+
+#main-menu.menu-view-home .menu-rejoin-banner {
+  width: 100%;
+  max-width: 280px;
 }
 
 .menu-rejoin-banner {
@@ -6649,21 +6761,20 @@ html, body, #root {
 .menu-home-center {
   width: 100%;
   max-width: 100%;
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  overflow: hidden;
-  padding: 2px 0;
+  overflow: visible;
+  padding: 2px 0 4px;
 }
 
 #main-menu .menu-home-shell .menu-logo-heading {
   width: 100%;
   max-width: 100%;
-  margin: 0;
+  margin: 0 0 2px;
   padding: 0;
   flex-shrink: 0;
 }
@@ -6673,6 +6784,266 @@ html, body, #root {
   max-width: 100%;
   height: auto;
   max-height: none;
+}
+
+/* ======================================================================
+   ANGRY BIRDS RELOADED HOME SCREEN COMIC PANELS
+   ====================================================================== */
+.menu-reloaded-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: visible;
+}
+
+.menu-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  overflow: visible;
+}
+
+.menu-row-utility {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 2px;
+  overflow: visible;
+}
+
+.reloaded-btn {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: center center;
+  transition: transform 0.15s ease;
+}
+
+.reloaded-btn:hover {
+  transform: scale(1.015);
+}
+
+.reloaded-btn:active {
+  transform: scale(0.97);
+}
+
+.reloaded-btn:focus-visible {
+  outline: 3px solid #ffe082;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.reloaded-btn-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.28)) drop-shadow(0 8px 14px rgba(0, 0, 0, 0.22));
+}
+
+.reloaded-btn-outer {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+}
+
+.reloaded-btn-inner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: block;
+}
+
+.reloaded-art-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.reloaded-btn-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Heights & vertical spacing tuned for both 390px mobile and desktop */
+.reloaded-btn-tutorial,
+.reloaded-btn-load-replay {
+  height: 56px;
+}
+
+.reloaded-btn-vs-bot,
+.reloaded-btn-vs-player {
+  aspect-ratio: 1 / 0.96;
+  min-height: 146px;
+  max-height: 192px;
+}
+
+.reloaded-btn-collection {
+  height: 80px;
+  margin-top: 28px;
+}
+
+.reloaded-btn-pack-simulator {
+  height: 58px;
+  margin-top: 24px;
+}
+
+.reloaded-btn-tabletop,
+.reloaded-btn-card-designer,
+.reloaded-btn-instructions,
+.reloaded-btn-database {
+  height: 48px;
+}
+
+/* Display typography — AngryBirdsTitle with crisp dark outline */
+.reloaded-label-primary {
+  font-family: var(--font-display);
+  color: #ffffff;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 0.94;
+  text-transform: uppercase;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #000000;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.reloaded-label-slim {
+  font-size: clamp(17px, 4.9vw, 22px);
+  -webkit-text-stroke: 4.5px #000000;
+}
+
+.reloaded-label-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 0.88;
+}
+
+.reloaded-label-hero .reloaded-hero-top {
+  font-size: clamp(32px, 9.2vw, 44px);
+  -webkit-text-stroke: 7px #000000;
+}
+
+.reloaded-label-hero .reloaded-hero-bottom {
+  font-size: clamp(36px, 10.2vw, 48px);
+  -webkit-text-stroke: 7px #000000;
+}
+
+.reloaded-btn-vs-player .reloaded-hero-bottom {
+  font-size: clamp(30px, 8.6vw, 41px);
+}
+
+.reloaded-label-collection {
+  font-size: clamp(30px, 8.8vw, 41px);
+  -webkit-text-stroke: 6.5px #000000;
+  letter-spacing: 0.045em;
+}
+
+.reloaded-label-pack {
+  font-size: clamp(21px, 6vw, 29px);
+  -webkit-text-stroke: 5px #000000;
+  letter-spacing: 0.035em;
+}
+
+.reloaded-label-utility {
+  font-family: var(--font-display);
+  color: #ffffff;
+  font-weight: 400;
+  font-size: clamp(14.5px, 4vw, 18px);
+  letter-spacing: 0.03em;
+  line-height: 1;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.8px #0b224a;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+}
+
+/* Layer 3: Peeking characters breaking out over white frames */
+.reloaded-peek-chuck {
+  position: absolute;
+  left: -6px;
+  top: -36px;
+  width: 64px;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 20;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.34));
+  transform: rotate(-6deg);
+}
+
+.reloaded-peek-helmet-pig {
+  position: absolute;
+  right: -2px;
+  top: -54px;
+  width: 82px;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 20;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.34));
+  transform: rotate(3deg);
+}
+
+#main-menu.menu-view-home .tutorial-lvl-btn {
+  background: rgba(15, 34, 48, 0.58);
+  backdrop-filter: blur(4px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+#main-menu.menu-view-home .tutorial-lvl-btn:hover {
+  background: rgba(15, 34, 48, 0.74);
+}
+
+@media (max-width: 375px) {
+  .reloaded-btn-vs-bot,
+  .reloaded-btn-vs-player {
+    min-height: 138px;
+  }
+  .reloaded-btn-collection {
+    height: 74px;
+    margin-top: 26px;
+  }
+  .reloaded-btn-pack-simulator {
+    height: 54px;
+    margin-top: 22px;
+  }
+  .reloaded-peek-chuck {
+    width: 58px;
+    top: -33px;
+    left: -5px;
+  }
+  .reloaded-peek-helmet-pig {
+    width: 74px;
+    top: -49px;
+    right: -2px;
+  }
 }
 
 .menu-nav-stack {
@@ -6719,14 +7090,14 @@ html, body, #root {
 }
 
 .menu-nav-btn.pvp-btn {
-  background: #689f38;
-  border-color: #33691e;
+  background: #9f4238;
+  border-color: #682720;
   color: #ffffff;
 }
 
 .menu-nav-btn.collection-nav-btn {
-  background: #0288d1;
-  border-color: #014377;
+  background: #4a7078;
+  border-color: #2d494f;
   color: #ffffff;
 }
 
@@ -6770,8 +7141,8 @@ html, body, #root {
   padding: 8px 14px;
   font-size: 14px;
   border-radius: 13px;
-  background: #e53935;
-  border-color: #8e0000;
+  background: #7c4663;
+  border-color: #4c273b;
   color: #ffffff;
 }
 
@@ -6780,8 +7151,8 @@ html, body, #root {
   padding: 8px 14px;
   font-size: 14px;
   border-radius: 13px;
-  background: rgba(142, 36, 170, 0.92);
-  border-color: #4a148c;
+  background: #495e83;
+  border-color: #2b3a54;
   color: #ffffff;
 }
 
@@ -6843,13 +7214,13 @@ html, body, #root {
   padding: 9px 14px;
   font-size: 14px;
   border-radius: 13px;
-  background: #0288d1;
-  border-color: #014377;
+  background: #4a7078;
+  border-color: #2d494f;
   color: #ffffff;
 }
 
 .menu-sub-collection-btn:hover:not(:disabled) {
-  background: #039be5;
+  background: #567f88;
 }
 
 .menu-footer-bar {
@@ -6936,6 +7307,7 @@ html, body, #root {
   font-family: var(--font-display);
   font-size: 22px;
   font-weight: 700;
+  letter-spacing: 0.03em;
   color: #ffffff;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
   white-space: nowrap;

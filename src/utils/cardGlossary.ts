@@ -30,6 +30,8 @@ export interface InspectCardItem {
   effects?: ActiveEffect[];
   questProgress?: QuestProgressInfo;
   stunned?: boolean;
+  isToken?: boolean;
+  madeBy?: string;
   contextLabel?: string;
 }
 
@@ -479,6 +481,8 @@ export function buildBoardInspectSequence(
         traits: unitTraitsFromView(u, copiedDef?.traits ?? def.traits),
         effects: u.effects && u.effects.length > 0 ? u.effects : undefined,
         stunned: u.stunned,
+        isToken: u.token,
+        madeBy: u.madeBy,
         contextLabel: `${owner === 'me' ? 'Your' : 'Enemy'} ${unitWord} · Lane ${lane}`,
       });
     }
@@ -604,6 +608,8 @@ export function resolveLiveInspectItem(
         traits: unitTraitsFromView(u, copiedDef?.traits ?? def.traits),
         effects: u.effects && u.effects.length > 0 ? u.effects : undefined,
         stunned: u.stunned,
+        isToken: u.token,
+        madeBy: u.madeBy,
       };
     }
   }

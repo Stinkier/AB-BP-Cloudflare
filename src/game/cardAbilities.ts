@@ -1648,7 +1648,7 @@ export const ABILITY_OVERRIDES: Record<string, EngineOverride> = {
     play: { t: 'summonDiscard', maxCost: 4, count: 2 },
   },
   illusionist: {
-    play: { t: 'makeCopies', scope: 'ownUnit', exactCopy: true, halfRoundUp: true },
+    play: { t: 'makeCopies', scope: 'otherOwnUnit', exactCopy: true, halfRoundUp: true },
   },
   dancing_pigs: {
     play: { t: 'modStats', scope: 'otherOwnUnit', copyTargetStats: true },

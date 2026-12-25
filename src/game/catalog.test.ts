@@ -146,7 +146,7 @@ test('trait extraction, Dahlia 4|4, Righty replacing 2-cost Grand Moff Tarkin, a
   assert.equal(CARDS.tusken_raider.text, 'After this attacks the Nest and survives, give this +2|+1.');
   assert.equal(CARDS.tusken_raider.leftmostOpenOnly, undefined);
   assert.equal(CARDS.matilda.text, 'Rally: gain +1 egg this round only.');
-  assert.equal(CARDS.illusionist.text, 'Play: make an exact copy of target bird with half of its Atk|Hp, rounded up.');
+  assert.equal(CARDS.illusionist.text, 'Play: make an exact copy of a different target bird with half of its Atk|Hp, rounded up.');
   assert.equal(CARDS.dynamites.text, 'Deal -2 Hp to target enemy and -1 Hp to all other enemies.');
   assert.equal(CARDS.bubbles_jazz.text, 'All damage taken by this is reduced by 2.');
   assert.equal(CARDS.turbo_charge.text, 'Double the Atk of all pigs this round.');
