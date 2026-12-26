@@ -35,6 +35,8 @@ export interface ReplayDrawEventPlan {
   owner: 'me' | 'opp';
   cardSide: Side;
   uid?: number;
+  cardKey?: string;
+  cost?: number;
   handIndex: number;
   isSor: boolean;
   srcOwner?: 'me' | 'opp';
@@ -614,6 +616,8 @@ export function deriveReplayStepAnimations(
             owner,
             cardSide,
             uid: c.uid,
+            cardKey: c.key,
+            cost: c.cost,
             handIndex: idx,
             isSor,
             ...(srcLane != null && srcOwner ? { srcOwner, srcLane } : {}),

@@ -654,6 +654,7 @@ export function createReplayRecorder(
     winner: toReplayWinner(initialState.winner),
     endReason: initialState.endReason,
     totalRounds: initialState.round,
+    isV4Preview: Boolean(meta.isV4Preview ?? initialState.isV4Preview),
     undoCheckpoint: null,
     steps: [],
   };
@@ -1208,6 +1209,7 @@ export function finalizeReplay(recorder: ReplayRecorderState, S?: GameState): Re
     endReason: recorder.endReason,
     ...(recorder.winCause ? { winCause: recorder.winCause } : {}),
     totalRounds: recorder.totalRounds,
+    ...(recorder.isV4Preview ? { isV4Preview: true } : {}),
     steps: clonedSteps,
   };
   return deepFreeze(data);

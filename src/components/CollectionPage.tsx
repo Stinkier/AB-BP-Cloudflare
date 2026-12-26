@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { publicCards, type CardType, type PublicCard, type Rarity, type Side } from '../game/cards';
+import { type CardType, type PublicCard, type Rarity, type Side } from '../game/cards';
+import {
+  getActivePublicCards,
+  getDisplayPublicCards,
+  isCardRemovedInPreview,
+  isPreviewOnlyCard,
+} from '../data/v4PreviewOverrides';
+import { getPreReleaseUpdates, subscribePreReleaseUpdates } from '../utils/preRelease';
 import {
   addCardToDeck,
   cleanDeckName,
@@ -264,7 +271,6 @@ const VirtualFullCard = React.memo(function VirtualFullCard({
   );
 });
 
-const ALL_CARDS: Record<string, PublicCard> = publicCards();
 const STARTER_DECKS = getStarterSavedDecks();
 
 const EMPTY_FILTERS: CardFilterState = {
@@ -315,6 +321,16 @@ export function CollectionPage({
   onEditingSideChange,
   onOpenAudio,
 }: CollectionPageProps) {
+  const [isV4Preview, setIsV4Preview] = useState<boolean>(() => getPreReleaseUpdates());
+  useEffect(() => subscribePreReleaseUpdates(setIsV4Preview), []);
+  const activeCards = useMemo<Record<string, PublicCard>>(
+    () => getActivePublicCards(isV4Preview),
+    [isV4Preview]
+  );
+  const displayCards = useMemo<Record<string, PublicCard>>(
+    () => getDisplayPublicCards(isV4Preview),
+    [isV4Preview]
+  );
   const [side, setSide] = useState<Side>(initialSide);
   const [filters, setFilters] = useState<CardFilterState>(EMPTY_FILTERS);
   const [openDrawer, setOpenDrawer] = useState<OpenDrawer>(null);
@@ -461,13 +477,13 @@ export function CollectionPage({
   }, [editingDeck]);
 
   const normalizedEditingList = useMemo(
-    () => (editingDeck ? normalizeDeckList(editingDeck.list, editingDeck.side, ALL_CARDS, editingDeck.format) : []),
-    [editingDeck]
+    () => (editingDeck ? normalizeDeckList(editingDeck.list, editingDeck.side, displayCards, editingDeck.format) : []),
+    [displayCards, editingDeck]
   );
 
   const filteredCards = useMemo(() => {
-    return filterCollectionCards(ALL_CARDS, activeSide, filters);
-  }, [activeSide, filters]);
+    return filterCollectionCards(activeCards, activeSide, filters);
+  }, [activeCards, activeSide, filters]);
 
   const activeFilterCount =
     filters.types.length + filters.rarities.length + filters.costs.length + (filters.query.trim() ? 1 : 0);
@@ -597,7 +613,7 @@ export function CollectionPage({
         savedStandardList,
       },
       targetFormat,
-      ALL_CARDS
+      displayCards
     );
     setSavedStandardList(res.savedStandardList);
     setEditingDeck((prev) => (prev ? { ...prev, format: res.format, list: res.list } : null));
@@ -633,7 +649,7 @@ export function CollectionPage({
       id: nextId,
       name: nextName,
       side: editingDeck.side,
-      list: normalizeDeckList(editingDeck.list, editingDeck.side, ALL_CARDS, nextFormat),
+      list: normalizeDeckList(editingDeck.list, editingDeck.side, displayCards, nextFormat),
       format: nextFormat,
       builtIn: false,
       updatedAt: Date.now(),
@@ -650,7 +666,7 @@ export function CollectionPage({
     });
     setSavedSnapshot({ name: saved.name, list: saved.list, format: nextFormat });
     setSavedStandardList(null);
-    const val = validateDeckList(saved.side, saved.list, ALL_CARDS, nextFormat);
+    const val = validateDeckList(saved.side, saved.list, activeCards, nextFormat, { isV4Preview });
     const fmtLabel = nextFormat === 'singleton' ? ' Singleton' : '';
     onNotify(
       val.valid
@@ -689,8 +705,8 @@ export function CollectionPage({
 
   const editingVal = useMemo(() => {
     if (!editingDeck) return null;
-    return validateDeckList(editingDeck.side, editingDeck.list, ALL_CARDS, editingDeck.format);
-  }, [editingDeck]);
+    return validateDeckList(editingDeck.side, editingDeck.list, activeCards, editingDeck.format, { isV4Preview });
+  }, [activeCards, editingDeck, isV4Preview]);
 
   const unitTypeLabel = activeSide === 'B' ? 'Birds' : 'Pigs';
 
@@ -1042,7 +1058,7 @@ export function CollectionPage({
                   >
                     {sideDecks.map((d) => {
                       const dFormat = getDeckFormat(d);
-                      const val = validateDeckList(d.side, d.list, ALL_CARDS, dFormat);
+                      const val = validateDeckList(d.side, d.list, activeCards, dFormat, { isV4Preview });
                       const isEquipped =
                         dFormat === 'singleton'
                           ? equippedSingletonDeckIds[d.side] === d.id
@@ -1077,7 +1093,17 @@ export function CollectionPage({
                                 {!d.builtIn && !val.valid && (
                                   <>
                                     <span aria-hidden="true">·</span>
-                                    <span className="status-draft">Draft</span>
+                                    {val.removedCards?.length ? (
+                                      <span className="status-draft text-amber-300 font-bold" data-testid={`deck-removed-badge-${d.id}`}>
+                                        Removed card
+                                      </span>
+                                    ) : val.previewOnlyCards?.length ? (
+                                      <span className="status-draft text-amber-300 font-bold" data-testid={`deck-preview-only-badge-${d.id}`}>
+                                        Pre-Release only
+                                      </span>
+                                    ) : (
+                                      <span className="status-draft">Draft</span>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -1166,7 +1192,7 @@ export function CollectionPage({
                       }
                       const d = slot.deck;
                       const dFormat = getDeckFormat(d);
-                      const val = validateDeckList(d.side, d.list, ALL_CARDS, dFormat);
+                      const val = validateDeckList(d.side, d.list, activeCards, dFormat, { isV4Preview });
                       const isEquipped =
                         dFormat === 'singleton'
                           ? equippedSingletonDeckIds[d.side] === d.id
@@ -1201,7 +1227,17 @@ export function CollectionPage({
                                 {!d.builtIn && !val.valid && (
                                   <>
                                     <span aria-hidden="true">·</span>
-                                    <span className="status-draft">Draft</span>
+                                    {val.removedCards?.length ? (
+                                      <span className="status-draft text-amber-300 font-bold" data-testid={`deck-removed-badge-${d.id}`}>
+                                        Removed card
+                                      </span>
+                                    ) : val.previewOnlyCards?.length ? (
+                                      <span className="status-draft text-amber-300 font-bold" data-testid={`deck-preview-only-badge-${d.id}`}>
+                                        Pre-Release only
+                                      </span>
+                                    ) : (
+                                      <span className="status-draft">Draft</span>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -1498,6 +1534,15 @@ export function CollectionPage({
                   data-testid="builder-deck-tray"
                   aria-label="Current cards in deck"
                 >
+                  {editingVal && (editingVal.removedCards?.length || editingVal.previewOnlyCards?.length) ? (
+                    <div
+                      className="mb-2 rounded-lg border border-amber-400/60 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-100"
+                      role="alert"
+                      data-testid="deck-ruleset-warning"
+                    >
+                      {editingVal.errors[0]}
+                    </div>
+                  ) : null}
                   {normalizedEditingList.length === 0 ? (
                     <div className="builder-deck-empty" data-testid="builder-deck-empty">
                       Build your deck — tap cards below to add.
@@ -1505,16 +1550,23 @@ export function CollectionPage({
                   ) : (
                     <div className="builder-deck-tray-grid">
                       {normalizedEditingList.map(([key, qty]) => {
-                        const card = ALL_CARDS[key];
+                        const card = displayCards[key];
                         if (!card) return null;
+                        const flaggedRemoved = isCardRemovedInPreview(key, isV4Preview);
+                        const flaggedPreviewOnly = !isV4Preview && isPreviewOnlyCard(key);
+                        const flaggedLabel = flaggedRemoved
+                          ? 'Removed'
+                          : flaggedPreviewOnly
+                            ? 'Pre-Release only'
+                            : null;
                         return (
                           <button
                             key={key}
                             type="button"
-                            className="builder-tray-card"
+                            className={`builder-tray-card ${flaggedLabel ? 'ring-2 ring-amber-400 rounded-md' : ''}`.trim()}
                             data-testid={`tray-card-${key}`}
-                            aria-label={`${card.name} ×${qty}. Tap to remove one copy.`}
-                            title={`${card.name} (×${qty}) — tap to remove 1`}
+                            aria-label={`${card.name} ×${qty}${flaggedLabel ? ` (${flaggedLabel})` : ''}. Tap to remove one copy.`}
+                            title={`${card.name} (×${qty})${flaggedLabel ? ` — ${flaggedLabel}` : ''} — tap to remove 1`}
                             onPointerDown={() => startLongPress(key)}
                             onPointerUp={clearLongPress}
                             onPointerCancel={clearLongPress}
@@ -1527,7 +1579,7 @@ export function CollectionPage({
                               setSavedStandardList(null);
                               setEditingDeck((prev) =>
                                 prev
-                                  ? { ...prev, list: removeCardFromDeck(prev.list, key, prev.side, ALL_CARDS, prev.format) }
+                                  ? { ...prev, list: removeCardFromDeck(prev.list, key, prev.side, displayCards, prev.format) }
                                   : null
                               );
                             }}
@@ -1535,6 +1587,14 @@ export function CollectionPage({
                             <div className="builder-tray-mini">
                               <MiniCard card={card} />
                             </div>
+                            {flaggedLabel && (
+                              <span
+                                className="absolute -top-1 left-0 right-0 z-10 truncate rounded bg-amber-500/95 px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-tight text-slate-950 shadow"
+                                data-testid={`tray-card-flag-${key}`}
+                              >
+                                {flaggedLabel}
+                              </span>
+                            )}
                             <span className="builder-tray-qty">×{qty}</span>
                           </button>
                         );
@@ -1551,7 +1611,7 @@ export function CollectionPage({
                   className={`builder-graph-card builder-graph-frozen ${editingDeck.side === 'P' ? 'side-p' : 'side-b'}`}
                   data-testid="builder-cost-graph"
                 >
-                  <CostCurveChart list={editingDeck.list} cards={ALL_CARDS} side={editingDeck.side} compact showTypeCounts />
+                  <CostCurveChart list={editingDeck.list} cards={displayCards} side={editingDeck.side} compact showTypeCounts />
                 </div>
               )}
             </div>
@@ -1642,7 +1702,7 @@ export function CollectionPage({
                           setSavedStandardList(null);
                           setEditingDeck((prev) =>
                             prev
-                              ? { ...prev, list: addCardToDeck(prev.list, key, prev.side, ALL_CARDS, prev.format) }
+                              ? { ...prev, list: addCardToDeck(prev.list, key, prev.side, activeCards, prev.format) }
                               : null
                           );
                         }}
@@ -1674,7 +1734,7 @@ export function CollectionPage({
                             setSavedStandardList(null);
                             setEditingDeck((prev) =>
                               prev
-                                ? { ...prev, list: removeCardFromDeck(prev.list, key, prev.side, ALL_CARDS, prev.format) }
+                                ? { ...prev, list: removeCardFromDeck(prev.list, key, prev.side, displayCards, prev.format) }
                                 : null
                             );
                           }}
@@ -1694,7 +1754,7 @@ export function CollectionPage({
                             setSavedStandardList(null);
                             setEditingDeck((prev) =>
                               prev
-                                ? { ...prev, list: addCardToDeck(prev.list, key, prev.side, ALL_CARDS, prev.format) }
+                                ? { ...prev, list: addCardToDeck(prev.list, key, prev.side, activeCards, prev.format) }
                                 : null
                             );
                           }}
@@ -1723,10 +1783,10 @@ export function CollectionPage({
       )}
 
       {/* FullCard Zoom Modal with glossary & bottom < / > navigation */}
-      {zoomKey && ALL_CARDS[zoomKey] && (
+      {zoomKey && displayCards[zoomKey] && (
         <ZoomModal
           cardKey={zoomKey}
-          cards={ALL_CARDS}
+          cards={displayCards}
           zIndex={410}
           canPrev={zoomIndex > 0}
           canNext={zoomIndex >= 0 && zoomIndex < filteredCards.length - 1}
@@ -1747,7 +1807,7 @@ export function CollectionPage({
       {shareTarget && (
         <DeckShareModal
           deck={shareTarget}
-          cards={ALL_CARDS}
+          cards={displayCards}
           onClose={() => setShareTarget(null)}
           onNotify={onNotify}
         />
@@ -1757,7 +1817,7 @@ export function CollectionPage({
       {importOpen && (
         <DeckImportModal
           initialText={importPrefill}
-          cards={ALL_CARDS}
+          cards={displayCards}
           onImport={handleImportLoaded}
           onClose={() => {
             setImportOpen(false);

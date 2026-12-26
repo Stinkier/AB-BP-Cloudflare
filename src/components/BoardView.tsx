@@ -64,6 +64,7 @@ interface BoardViewProps {
   timerVisual: TimerVisual;
   hiddenOppDrawCount?: number;
   oppHandCardUids?: readonly number[];
+  oppHandCards?: readonly { uid: number; key: string; cost: number }[];
   hiddenOppDrawUids?: ReadonlySet<number>;
   handFlipDurationMs?: number;
   disableOppHandFlip?: boolean;
@@ -73,6 +74,7 @@ interface BoardViewProps {
   replayMode?: boolean;
   discardCounts?: { me: number; opp: number };
   onOppHandClick?: () => void;
+  onOppHandCardClick?: (index: number) => void;
   onSlotClick: (owner: 'me' | 'opp', lane: number) => void;
   onBaseClick: (owner: 'me' | 'opp') => void;
   onOpenPile: (owner: 'me' | 'opp', pile: 'discard' | 'deck') => void;
@@ -103,6 +105,7 @@ export function BoardView({
   timerVisual,
   hiddenOppDrawCount = 0,
   oppHandCardUids,
+  oppHandCards,
   hiddenOppDrawUids,
   handFlipDurationMs = 480,
   disableOppHandFlip = false,
@@ -112,6 +115,7 @@ export function BoardView({
   replayMode = false,
   discardCounts,
   onOppHandClick,
+  onOppHandCardClick,
   onSlotClick,
   onBaseClick,
   onOpenPile,
@@ -258,6 +262,7 @@ export function BoardView({
             extraClass={`${enterClass} ${lungeClass}`.trim()}
             bounceAtk={!!boostedStats[slotKey]?.atk}
             bounceHp={!!boostedStats[slotKey]?.hp}
+            onBoard
           />
         ) : (
           <span className="slot-silhouette" aria-hidden="true">
@@ -435,64 +440,103 @@ export function BoardView({
   return (
     <div id="board-container">
       {/* Opponent Hand Row: replaces old cyan box & hand jut-out; newest drawn cards enter on the left */}
-      <div
-        id="opp-hand-row"
-        data-testid="opp-hand-row"
-        className={`opp-hand-row ${oppHandOverlaps ? 'is-overlapping' : ''}`.trim()}
-        role="button"
-        tabIndex={0}
-        aria-label={
-          replayMode
-            ? `${view.opp.name}'s hand: ${oppHandCount} ${oppHandCount === 1 ? 'card' : 'cards'}. Tap to inspect.`
-            : `Opponent's hand: ${oppHandCount} ${oppHandCount === 1 ? 'card' : 'cards'}. Tap for deck details.`
-        }
-        title={`${view.opp.name} has ${oppHandCount} ${oppHandCount === 1 ? 'card' : 'cards'} in hand`}
-        onClick={() => (onOppHandClick ? onOppHandClick() : onOpenPile('opp', 'deck'))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            if (onOppHandClick) onOppHandClick();
-            else onOpenPile('opp', 'deck');
-          }
-        }}
-      >
-        {oppHandCount > 0 ? (
+      {(() => {
+        const showFaceUpOppHand = Boolean(replayMode && oppHandCards);
+        return (
           <div
-            ref={oppHandCardsRef}
-            className="opp-hand-cards"
-            data-testid="opp-hand-count"
-            data-count={oppHandCount}
-          >
-            {oppCardKeys.map((cardKey, idx) => {
-              const cardUid = oppHandCardUids ? oppHandCardUids[idx] : undefined;
-              const isHiddenDraw =
-                cardUid != null && hiddenOppDrawUids
-                  ? hiddenOppDrawUids.has(cardUid)
-                  : idx < hiddenOppDrawCount;
-              return (
-                <div
-                  key={cardKey}
-                  id={`opp-hand-card-${idx}`}
-                  data-flip-key={cardKey}
-                  data-opp-card-uid={cardUid != null ? String(cardUid) : undefined}
-                  className={`opp-hand-card ${isHiddenDraw ? 'drawing-hidden' : ''}`.trim()}
-                  style={
-                    idx > 0 && oppOverlapPx > 0
-                      ? { marginLeft: `-${oppOverlapPx}px`, zIndex: idx + 1 }
-                      : { zIndex: idx + 1 }
+            id="opp-hand-row"
+            data-testid="opp-hand-row"
+            className={`opp-hand-row ${showFaceUpOppHand ? 'is-faceup-hand' : ''} ${oppHandOverlaps ? 'is-overlapping' : ''}`.trim()}
+            role={showFaceUpOppHand ? undefined : 'button'}
+            tabIndex={showFaceUpOppHand ? undefined : 0}
+            aria-label={
+              replayMode
+                ? `${view.opp.name}'s hand: ${oppHandCount} ${oppHandCount === 1 ? 'card' : 'cards'}`
+                : `Opponent's hand: ${oppHandCount} ${oppHandCount === 1 ? 'card' : 'cards'}. Tap for deck details.`
+            }
+            title={`${view.opp.name} has ${oppHandCount} ${oppHandCount === 1 ? 'card' : 'cards'} in hand`}
+            style={
+              showFaceUpOppHand
+                ? ({ ['--hand-count' as string]: String(Math.max(1, oppHandCount)) } as React.CSSProperties)
+                : undefined
+            }
+            onClick={() => (onOppHandClick ? onOppHandClick() : onOpenPile('opp', 'deck'))}
+            onKeyDown={
+              showFaceUpOppHand
+                ? undefined
+                : (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (onOppHandClick) onOppHandClick();
+                      else onOpenPile('opp', 'deck');
+                    }
                   }
-                >
-                  <CardBack side={oppSide} />
-                </div>
-              );
-            })}
+            }
+          >
+            {oppHandCount > 0 ? (
+              <div
+                ref={oppHandCardsRef}
+                className="opp-hand-cards"
+                data-testid="opp-hand-count"
+                data-count={oppHandCount}
+              >
+                {oppCardKeys.map((cardKey, idx) => {
+                  const cardUid = oppHandCardUids ? oppHandCardUids[idx] : undefined;
+                  const faceUpItem = showFaceUpOppHand && oppHandCards ? oppHandCards[idx] : undefined;
+                  const faceUpCard = faceUpItem ? cards[faceUpItem.key] : undefined;
+                  const isHiddenDraw =
+                    cardUid != null && hiddenOppDrawUids
+                      ? hiddenOppDrawUids.has(cardUid)
+                      : idx < hiddenOppDrawCount;
+
+                  if (showFaceUpOppHand && faceUpItem && faceUpCard) {
+                    return (
+                      <button
+                        key={cardKey}
+                        type="button"
+                        id={`opp-hand-card-${idx}`}
+                        data-flip-key={cardKey}
+                        data-opp-card-uid={cardUid != null ? String(cardUid) : undefined}
+                        className={`opp-hand-card is-faceup ${isHiddenDraw ? 'drawing-hidden' : ''}`.trim()}
+                        aria-label={`Inspect ${view.opp.name}'s ${faceUpCard.name} (cost ${faceUpItem.cost})`}
+                        style={{ zIndex: oppHandCount - idx }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onOppHandCardClick) onOppHandCardClick(idx);
+                          else if (onOppHandClick) onOppHandClick();
+                        }}
+                      >
+                        <MiniCard card={faceUpCard} cost={faceUpItem.cost} />
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={cardKey}
+                      id={`opp-hand-card-${idx}`}
+                      data-flip-key={cardKey}
+                      data-opp-card-uid={cardUid != null ? String(cardUid) : undefined}
+                      className={`opp-hand-card ${isHiddenDraw ? 'drawing-hidden' : ''}`.trim()}
+                      style={
+                        idx > 0 && oppOverlapPx > 0
+                          ? { marginLeft: `-${oppOverlapPx}px`, zIndex: idx + 1 }
+                          : { zIndex: idx + 1 }
+                      }
+                    >
+                      <CardBack side={oppSide} />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="opp-hand-empty" data-testid="opp-hand-count" data-count={0}>
+                No cards in hand
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="opp-hand-empty" data-testid="opp-hand-count" data-count={0}>
-            No cards in hand
-          </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* Opponent Zone (Top): Col 1 = Deck (row 1) + Discard (row 2), Col 2-3 = Structure, Col 4 = Sigils */}
       <section

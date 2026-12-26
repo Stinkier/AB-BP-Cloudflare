@@ -145,12 +145,26 @@ function PanelArtwork({ variant }: { variant: ReloadedVariant }) {
           <rect x="0" y="54" width="220" height="2.5" fill="#d4924c" />
           <line x1="65" y1="54" x2="65" y2="68" stroke="#6f3f19" strokeWidth="1.5" opacity="0.55" />
           <line x1="158" y1="54" x2="158" y2="68" stroke="#6f3f19" strokeWidth="1.5" opacity="0.55" />
-          {/* Slingshot motif tucked left */}
-          <g transform="translate(12,12)" opacity="0.92">
-            <rect x="10" y="24" width="7" height="26" rx="3" fill="#703e1a" />
-            <path d="M13 28 L5 10 Q3 6 7 4 Q10 3 12 7 L15 22 Z" fill="#8b4f23" />
-            <path d="M14 28 L22 10 Q24 6 20 4 Q17 3 15 7 L12 22 Z" fill="#6d3c18" />
-            <path d="M8 10 Q13 18 19 10" fill="none" stroke="#42210b" strokeWidth="2.5" strokeLinecap="round" />
+          {/* Slingshot motif tucked left (narrow 3/4 side-view Y facing right) */}
+          <g transform="translate(15,12)" opacity="0.94">
+            {/* Wooden stem */}
+            <rect x="11" y="24" width="6.6" height="26" rx="3" fill="#703e1a" />
+            <rect x="11.6" y="25" width="1.8" height="23" rx="0.9" fill="#8e5225" opacity="0.65" />
+            {/* Back prong (far side, darker wood) */}
+            <path d="M14.2 27 L15.9 6.8 Q16.3 3.6 19.1 4.1 Q21.5 4.5 21 7.7 L17.3 27 Z" fill="#5c3012" />
+            {/* Back prong red band wrap */}
+            <rect x="14.5" y="6.2" width="7.9" height="4.4" rx="1.6" transform="rotate(9 18.45 8.4)" fill="#a81b1b" stroke="#6f1111" strokeWidth="0.9" />
+            {/* Back red band strap sagging down-left behind the front prong */}
+            <path d="M18.6 9.3 C15.2 17.6 11.4 22.9 7.1 22.5" fill="none" stroke="#6f1111" strokeWidth="5.8" strokeLinecap="round" />
+            <path d="M18.6 9.3 C15.2 17.6 11.4 22.9 7.1 22.5" fill="none" stroke="#c62828" strokeWidth="4.2" strokeLinecap="round" />
+            {/* Front prong (near side, slightly lower and closer for narrow Y silhouette) */}
+            <path d="M11.6 27 L9.2 9.4 Q8.9 6.1 11.8 5.8 Q14.6 5.5 14.9 8.7 L16.2 26.5 Z" fill="#8e5225" />
+            {/* Front prong red band wrap */}
+            <rect x="7.8" y="8.2" width="8.3" height="4.6" rx="1.7" transform="rotate(-8 11.95 10.5)" fill="#c62828" stroke="#6f1111" strokeWidth="0.9" />
+            {/* Front thick red band strap sagging down and leaning left */}
+            <path d="M11.1 11.4 C7.1 16 3.7 21.8 7.1 22.5" fill="none" stroke="#6f1111" strokeWidth="6.2" strokeLinecap="round" />
+            <path d="M11.1 11.4 C7.1 16 3.7 21.8 7.1 22.5" fill="none" stroke="#e53935" strokeWidth="4.5" strokeLinecap="round" />
+            <path d="M10.4 11.9 C7.5 15.6 5.2 19.7 7.1 21.4" fill="none" stroke="#ff8a80" strokeWidth="1.2" strokeLinecap="round" opacity="0.78" />
           </g>
           {/* Target bullseye motif tucked right */}
           <g transform="translate(172,11)" opacity="0.92">

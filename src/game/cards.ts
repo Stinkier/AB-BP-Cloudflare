@@ -194,7 +194,7 @@ export interface TaskSpec {
   scope?: TargetScope;
   temporary?: boolean;
   floorHp?: number;
-  excessTo?: 'enemyBase' | 'rightEnemy' | 'ownBase';
+  excessTo?: 'enemyBase' | 'rightEnemy' | 'rightEnemyChain' | 'ownBase';
   repeat?: number;
   chainAmounts?: number[];
   splashOtherAmount?: number;
@@ -246,6 +246,7 @@ export interface TaskSpec {
     | 'oppHand'
     | 'allHand'
     | 'storeFaceDown'
+    | 'lockHandCard'
     | 'oppDeckTopOpt'
     | 'ownDeckTopOpt';
   filterSide?: 'own' | 'enemy' | 'any';
@@ -323,6 +324,12 @@ export interface TaskSpec {
   useTriggerTarget?: boolean;
   filterMaxAtk?: number;
   destroyBelowTargetAtk?: boolean;
+  linkDiscardOnUnitDeath?: boolean;
+  upToTwo?: boolean;
+  adjacentOnly?: boolean;
+  restTo?: 'bottom' | 'shuffle';
+  setToBaseHp?: boolean;
+  deferredTask?: TaskSpec;
 }
 
 export interface CardDef {
@@ -369,9 +376,13 @@ export interface CardDef {
   leftmostOpenOnly?: boolean;
   trickImmune?: boolean;
   baseTrickImmune?: boolean;
+  baseWard?: WardSpec;
   dmgImmuneOddRound?: boolean;
   floorHpWhileOtherAlly?: number;
   cantGainAtk?: boolean;
+  maxAtkCap?: number;
+  doubleStunDuration?: boolean;
+  darkShamanStealMaxHp?: number;
   cantAttackMinHp?: number;
   cantAttackAlone?: boolean;
   blockEnemyPlayMaxAtk?: number;
@@ -435,6 +446,7 @@ export interface CardDef {
   playCostDiscard?: number;
   playCostOwnDmg?: number;
   playCostDestroyOwn?: number;
+  playCostCopyOwn?: boolean;
   play?: TaskSpec;
   boost?: BoostSpec;
   surge?: SurgeSpec;
@@ -543,6 +555,10 @@ export type EngineOverride = Partial<
     | 'doubleAttack'
     | 'attackLowestHpEnemy'
     | 'dmgCap'
+    | 'baseWard'
+    | 'maxAtkCap'
+    | 'doubleStunDuration'
+    | 'darkShamanStealMaxHp'
     | 'combatOnlyDmg'
     | 'flatDmgReduce'
     | 'ignoreFirstDmg'
@@ -577,6 +593,7 @@ export type EngineOverride = Partial<
     | 'playCostDiscard'
     | 'playCostOwnDmg'
     | 'playCostDestroyOwn'
+    | 'playCostCopyOwn'
     | 'bubble'
     | 'lifesteal'
     | 'ward'

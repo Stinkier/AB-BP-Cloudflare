@@ -66,6 +66,31 @@ export function traitsFromUnit(u: {
   return ordered;
 }
 
+const HP_HEART_PATH =
+  'M 52 18.5 C 45.2 6, 37.5 0, 26.5 0 C 11.4 0, 0 14.5, 0 33.5 C 0 62, 22 83.5, 48.3 100.3 Q 52 102.66, 55.7 100.3 C 82 83.5, 104 62, 104 33.5 C 104 14.5, 92.6 0, 77.5 0 C 66.5 0, 58.8 6, 52 18.5 Z';
+
+// Strict 90-degree bold plus optically centered in the Hp Heart body (native 104x102 space)
+const LIFESTEAL_PLUS_CUTOUT =
+  'M 43.5 26.5 H 60.5 V 40 H 74 V 57 H 60.5 V 70.5 H 43.5 V 57 H 30 V 40 H 43.5 Z';
+
+// Flat-topped & flat-bottomed regular hexagon (circumradius 20.5) centered at (32, 32)
+const WARD_HEX_PATH =
+  'M 52.5 32 L 42.25 49.75 L 21.75 49.75 L 11.5 32 L 21.75 14.25 L 42.25 14.25 Z';
+
+// Bold geometric "1" carved transparently in the center of default Ward 1 hexagon
+const WARD_ONE_CUTOUT =
+  'M 29.5 21 H 35.5 V 38.2 H 40 V 43 H 24.5 V 38.2 H 29.5 V 27.6 L 25.6 30.4 L 23.2 26.2 Z';
+
+// 4-pointed curved astroid sparkle carved transparently for non-1 Wards (Ward 2, Ward—cost, etc.)
+const WARD_SPARKLE_CUTOUT =
+  'M 32 20.5 Q 34 30 43.5 32 Q 34 34 32 43.5 Q 30 34 20.5 32 Q 30 30 32 20.5 Z';
+
+// Classic heater shield outer contour + evenly inset transparent inner shield cutout
+const SHIELDED_OUTER_PATH =
+  'M 32 13 C 39 16, 45 17, 49 17 L 48 33 C 47 44, 39 50, 32 53 C 25 50, 17 44, 16 33 L 15 17 C 19 17, 25 16, 32 13 Z';
+const SHIELDED_INNER_CUTOUT =
+  'M 32 18.2 C 37.2 20.5, 41.4 21.3, 44.2 21.3 L 43.4 32.8 C 42.6 40.8, 36.9 45.2, 32 47.6 C 27.1 45.2, 21.4 40.8, 20.6 32.8 L 19.8 21.3 C 22.6 21.3, 26.8 20.5, 32 18.2 Z';
+
 export function TraitIcon({
   trait,
   className = '',
@@ -85,16 +110,16 @@ export function TraitIcon({
         role="img"
         aria-label="Piercing"
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#1e44ff" strokeWidth="4.2" />}
-        {/* Split blue blocks pierced straight upward by arrow */}
-        <rect x="16" y="34" width="10.5" height="14.5" rx="1.2" fill="#1e44ff" />
-        <rect x="37.5" y="34" width="10.5" height="14.5" rx="1.2" fill="#1e44ff" />
+        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
+        {/* Split blocks pierced straight upward by arrow */}
+        <rect x="16" y="34" width="10.5" height="14.5" rx="1.2" fill="currentColor" />
+        <rect x="37.5" y="34" width="10.5" height="14.5" rx="1.2" fill="currentColor" />
         {/* Upward piercing arrow */}
-        <line x1="32" y1="53" x2="32" y2="16" stroke="#1e44ff" strokeWidth="5.2" strokeLinecap="round" />
+        <line x1="32" y1="53" x2="32" y2="16" stroke="currentColor" strokeWidth="5.2" strokeLinecap="round" />
         <polyline
           points="21.5,25.5 32,14.5 42.5,25.5"
           fill="none"
-          stroke="#1e44ff"
+          stroke="currentColor"
           strokeWidth="5.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -110,12 +135,12 @@ export function TraitIcon({
         role="img"
         aria-label="Guard"
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#ff0099" strokeWidth="4.2" />}
-        <circle cx="32" cy="32" r="11.2" fill="none" stroke="#ff0099" strokeWidth={inline ? '4.2' : '3.6'} />
-        <line x1="32" y1="14" x2="32" y2="25.5" stroke="#ff0099" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
-        <line x1="32" y1="38.5" x2="32" y2="50" stroke="#ff0099" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
-        <line x1="14" y1="32" x2="25.5" y2="32" stroke="#ff0099" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
-        <line x1="38.5" y1="32" x2="50" y2="32" stroke="#ff0099" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
+        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
+        <circle cx="32" cy="32" r="11.2" fill="none" stroke="currentColor" strokeWidth={inline ? '4.2' : '3.6'} />
+        <line x1="32" y1="14" x2="32" y2="25.5" stroke="currentColor" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
+        <line x1="32" y1="38.5" x2="32" y2="50" stroke="currentColor" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
+        <line x1="14" y1="32" x2="25.5" y2="32" stroke="currentColor" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
+        <line x1="38.5" y1="32" x2="50" y2="32" stroke="currentColor" strokeWidth={inline ? '4.2' : '3.6'} strokeLinecap="round" />
       </svg>
     );
   }
@@ -127,25 +152,25 @@ export function TraitIcon({
         role="img"
         aria-label="Repel"
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#8b4513" strokeWidth="4.2" />}
+        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
         <path
           d="M 21 48 C 25 40, 17 34, 21 26 C 24 20, 21 16, 20 15"
           fill="none"
-          stroke="#8b4513"
+          stroke="currentColor"
           strokeWidth={inline ? '4.8' : '4.2'}
           strokeLinecap="round"
         />
         <path
           d="M 32 50 C 37 40, 27 33, 32 24 C 35 18, 32 14, 31 13"
           fill="none"
-          stroke="#8b4513"
+          stroke="currentColor"
           strokeWidth={inline ? '5.4' : '4.8'}
           strokeLinecap="round"
         />
         <path
           d="M 43 48 C 47 40, 39 34, 43 26 C 46 20, 43 16, 42 15"
           fill="none"
-          stroke="#8b4513"
+          stroke="currentColor"
           strokeWidth={inline ? '4.8' : '4.2'}
           strokeLinecap="round"
         />
@@ -160,16 +185,16 @@ export function TraitIcon({
         role="img"
         aria-label="Bubble"
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#0ea5e9" strokeWidth="4.2" />}
-        <circle cx="32" cy="32" r="18.5" fill="#bae6fd" fillOpacity="0.68" stroke="#0284c7" strokeWidth="3.6" />
-        <path
-          d="M 21 27.5 A 12 12 0 0 1 31.5 18.5"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="4.2"
-          strokeLinecap="round"
+        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
+        <circle cx="32" cy="32" r="19.2" fill="none" stroke="currentColor" strokeWidth={inline ? '4.2' : '3.6'} />
+        <ellipse
+          cx="39.5"
+          cy="24.5"
+          rx="5.4"
+          ry="2.8"
+          transform="rotate(45 39.5 24.5)"
+          fill="currentColor"
         />
-        <circle cx="40.5" cy="40.5" r="2.7" fill="#ffffff" opacity="0.92" />
       </svg>
     );
   }
@@ -177,55 +202,36 @@ export function TraitIcon({
     return (
       <svg
         className={`trait-svg trait-lifesteal ${inline ? 'trait-inline' : ''} ${className}`.trim()}
-        viewBox={inline ? '10 10 44 44' : '0 0 64 64'}
+        viewBox={inline ? '0 0 104 102' : '0 0 64 64'}
         role="img"
         aria-label="Lifesteal"
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#dc2626" strokeWidth="4.2" />}
+        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
         <path
-          d="M 32 51 C 20 42, 13 34, 13 24.5 C 13 17.5, 18.5 13, 24.5 13 C 28 13, 30.8 14.8, 32 17.6 C 33.2 14.8, 36 13, 39.5 13 C 45.5 13, 51 17.5, 51 24.5 C 51 34, 44 42, 32 51 Z"
-          fill="#e11d48"
-          stroke="#9f1239"
-          strokeWidth="2.4"
-          strokeLinejoin="round"
+          d={`${HP_HEART_PATH} ${LIFESTEAL_PLUS_CUTOUT}`}
+          fill="currentColor"
+          fillRule="evenodd"
+          transform={inline ? undefined : 'translate(11.98, 13.8) scale(0.385)'}
         />
-        <polygon points="21,23 26.5,23 23.75,35" fill="#ffffff" />
-        <polygon points="37.5,23 43,23 40.25,35" fill="#ffffff" />
       </svg>
     );
   }
   if (trait === 'ward') {
-    const label = wardBadge ? `Ward ${wardBadge}` : 'Ward';
+    const normalizedWard = wardBadge?.trim() ?? '';
+    const isDefaultWardOne = !normalizedWard || normalizedWard === '1';
+    const label = normalizedWard ? `Ward ${normalizedWard}` : 'Ward';
+    const pathD = inline
+      ? WARD_HEX_PATH
+      : `${WARD_HEX_PATH} ${isDefaultWardOne ? WARD_ONE_CUTOUT : WARD_SPARKLE_CUTOUT}`;
     return (
       <svg
         className={`trait-svg trait-ward ${inline ? 'trait-inline' : ''} ${className}`.trim()}
-        viewBox={inline ? '11 9 42 46' : '0 0 64 64'}
+        viewBox={inline ? '10 12 44 40' : '0 0 64 64'}
         role="img"
         aria-label={label}
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#d97706" strokeWidth="4.2" />}
-        <polygon
-          points="32,12 49,22 49,42 32,52 15,42 15,22"
-          fill="#fef3c7"
-          stroke="#d97706"
-          strokeWidth="3.8"
-          strokeLinejoin="round"
-        />
-        {!inline && wardBadge ? (
-          <text
-            x="32"
-            y="39"
-            textAnchor="middle"
-            fill="#92400e"
-            fontSize={wardBadge.length > 1 ? '17' : '22'}
-            fontWeight="900"
-            fontFamily="system-ui, -apple-system, sans-serif"
-          >
-            {wardBadge}
-          </text>
-        ) : (
-          <path d="M 32 20 L 38.5 32 L 32 44 L 25.5 32 Z" fill="#f59e0b" />
-        )}
+        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
+        <path d={pathD} fill="currentColor" fillRule="evenodd" />
       </svg>
     );
   }
@@ -236,13 +242,11 @@ export function TraitIcon({
       role="img"
       aria-label="Shielded"
     >
-      {!inline && <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#6f6f6f" strokeWidth="4.2" />}
+      {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
       <path
-        d="M 32 13 C 39 16, 45 17, 49 17 L 48 33 C 47 44, 39 50, 32 53 C 25 50, 17 44, 16 33 L 15 17 C 19 17, 25 16, 32 13 Z"
-        fill="#707070"
-        stroke="#525252"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
+        d={`${SHIELDED_OUTER_PATH} ${SHIELDED_INNER_CUTOUT}`}
+        fill="currentColor"
+        fillRule="evenodd"
       />
     </svg>
   );
@@ -472,6 +476,7 @@ interface MiniCardProps {
   bounceHp?: boolean;
   customImage?: string | null;
   artCrop?: CardArtCrop;
+  onBoard?: boolean;
 }
 
 export const MiniCard = React.memo(function MiniCard({
@@ -490,6 +495,7 @@ export const MiniCard = React.memo(function MiniCard({
   bounceHp = false,
   customImage,
   artCrop,
+  onBoard = false,
 }: MiniCardProps) {
   const pig = card.side === 'P';
   const unit = card.type === 'unit';
@@ -502,7 +508,7 @@ export const MiniCard = React.memo(function MiniCard({
   const costModClass =
     displayCost < card.cost ? 'cost-discounted' : displayCost > card.cost ? 'cost-increased' : '';
   const activeTraits = traits ?? card.traits ?? [];
-  const hasBubbleTrait = activeTraits.includes('bubble');
+  const hasBubbleTrait = Boolean(onBoard && activeTraits.includes('bubble'));
   const resolvedWardBadge = wardLabel ?? card.wardText;
   const sigilType: SigilType = card.sigilType || 'countdown';
   const sigilVal = cd ?? (sigilType === 'charge' ? card.charges : card.countdown);

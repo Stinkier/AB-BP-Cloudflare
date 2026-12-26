@@ -1,0 +1,220 @@
+﻿Remember that effects that have you choose a target now say “target”, and “After” is the default for triggered abilities, not “When”. Start of round → Rally, and When destroyed → Finale.
+Individual card text changes that do not alter gameplay much
+* Summon has been renamed to Reinforcements because Summon is now a keyword.
+* Bubble has been renamed to Space bubble because Bubble is now a trait.
+Yes, there is also “Space Bubbles”. But at least it’s not literally called “Bubble”
+* Pig plot potion and DJ pig now say “Take control” instead of “Steal”, and both cards have the same parenthetical sentence explaining it: (Put it on your side as a pig.)
+New hidden rule: At the end of the round, the stolen bird is returned to the original lane if possible. If it cannot, it goes to the bird’s leftmost open lane. If no lanes are available, it goes to their discard pile without counting as destroying it.
+* Magnet: You get +1 snouts this round only, then immediately play another card → Playing this does not end your turn. Gain +1 snouts this round only.
+* Portal network: You can play as many cards as you want on your turns → Playing a card no longer ends your turn. This card also got a buff from Countdown: 3 → 2.
+* R2-EGG2: Play: gain +2 eggs next round only, but you can only play 2 cards that round → Play: gain +2 eggs next round only, but you cannot play more than 2 cards that round.
+* Sleeping Terence: This can’t damage the Castle → This can’t attack the Castle.
+* Illusionist: Play: make an exact copy of a bird with half of its Atk|Hp. (Rounded up) → Play: make an exact copy of a different target bird with half of its Atk|Hp, rounded up.
+This is a bug fix; the word “different” never made it into the database and website.
+* Landfill: no text changes. However, Start of round/Rally effects now trigger after you draw a card, and eggs/snouts are set to the current round number. Therefore, right after you draw a card at the start of round, your whole hand is discarded, and you draw 4 cards. Because of this, Landfill now costs 4 snouts instead of 5.
+* Minion pig: Play: discard a card face-down. When destroyed: put it back in your hand → Play: choose a card in your hand. You can't play it while this is on the board.
+* Pigtrooper & Snowtrooper: now say “if this is in your…” instead of “if this is in the…”
+* Dahlia: Just 4 Hp → 4|4
+Giant Muscle pig: Just 7 Hp → 8|8.
+Both cards have the ability “This bird (or pig)’s Atk is always equal to its Hp”. Currently, both cards are printed without an Atk symbol, so this change adds it on the card. Giant Muscle pig is also getting +1 Hp.
+
+
+Individual card text changes that alter gameplay:
+   * Duplication station: When a bird is played, destroy this and make a copy of it → After you play a bird, make a copy of it and destroy this.
+   * Test site: When a pig is played, destroy this and give it +1|+3 → After you play a pig, give it +1|+3 and destroy this.
+These two sigils now only trigger when you play a bird/pig. It also reads more naturally to do the effect first, then destroy this sigil. Technically, they both can be Quest sigils, but having a quest that literally just says “Quest: play a bird” feels wrong.
+   * Call Undead: Make 2 copies of a pig from your discard pile → Summon a pig from your discard pile. Make a copy of it. This splits the card into 2 triggered effects.
+   * Copypig: Play: become a 2|3 copy of another pig → Play: gain the traits and abilities of different target pig and trigger its Play: ability.
+While much wordier, it is far clearer about what the card does. It also doesn’t use the word copy, which could be mistaken to create a token, and it says different, so no infinite loops can be created with 2 Copypig’s. However, it means you can no longer play Copypig without another pig on the board.
+   * Controller Space pig: Play: move a pig and give it +1 Atk → Play: move another pig and give it +1 Atk.
+   * Tusken Raider: reworked. Now is a 3|3, After this attacks the Nest and survives, give this +2|+1.
+I am reworking this because its old effect, “This can only be played in your left-most open lane,” clashed a lot with Repel and Guard, so it was bad design.
+   * Golden egg: Restore all eggs spent this round → Set your eggs to the maximum you had this round.
+This card’s wording as always been confusing, and this change also makes it so Golden egg’s don’t stack on top of each other.
+
+
+
+
+Buffs:
+Higher rarity cards are no longer more powerful since New AB&BP Version 2 Part 2, and that all cards were loosely based off Stats = 2 * Cost + 1.5, or 2 * Cost + 1 + a minor ability. However, remnants of the old +1/+1.75/+2.5 system remain (which used to be +1/+2/+3). There is not a single 2 egg/snout Common bird/pig with a positive ability that has a combined Atk|Hp higher than 4, while there are plenty of Rares and Legendaries that do. The same is true with 3 and 4 egg/snout Common bird/pigs, not a single one with a positive ability has a combined Atk|Hp higher than 6 or 8, except for very recent buffs like Balloon pig. Even 5-cost and beyond were still starved of an extra Atk or Hp just because they had an ability, no matter how small it is. Even though it’s currently +1.5, I’m now treating it as basically a +2, or 2 * Cost + 1 + a small ability. This also smooths out the power curve with vanilla 0 egg/snout 1|1’s, and 1 egg/snout 2|2’s.
+
+
+Many Legendaries were nerfed during that update, especially the 2 egg/snout ones. (Remember 3|3 Space Red, 1|3 Matilda as Nautica, 3|3 Bat pigs, 3|3 Magician pigs, and 2|4 Porkatron?) Throughout the game’s history, many Rares didn’t even have stronger abilities, just cooler or more flexible ones, and almost all were weaker than +2 stats, so very little got nerfed. This is basically how rarities are distributed nowadays: Commons are your foundations, infrastructure, and simple abilities, Rares are your bread & butter, combo pieces, tried-and-true abilities, while Legendaries are unique, game-breaking, or significant in lore.
+
+
+A huge portion of this patch comes from Commons that never saw play due to this handicap.
+TLDR: 2 egg/snout Commons used to be a slightly stronger 3|2, now they are a slightly weaker 3|3. Apply the same formula to all other costs.
+
+
+      * Hatchling: 2|1, Play: give another bird +1 Hp → 1|2, Play: give another target bird +2 Hp
+      * Lily: 2|2 → 2|3
+      * Stella: 2|2 → 2|3
+      * Scary Red: Play: draw a card. If it is still in your hand next round, discard it → Play: draw a card. Finale: discard it.
+      * Prankster Blues: 2|2 → 2|3
+      * Luca: 2|1 → 2|2
+      * Princess: 1|3 → 1|4
+      * Battle droid: 2|2 → 2|3
+      * Servant pig: Play: give +1 Hp to anything → Play: give +2 Hp 
+      * Handsome pig: Play: give the Castle +2 Hp → Play: give the Castle +3 Hp
+      * Scarecrow pig: 2|2 → 3|2
+      * Matey: 2|2 → 3|2
+      * Ross: 3|1 → 3|2
+      * Farting pig: 1|3 → 2|3
+      * Poltergeist: 2|1 → 2|2
+      * Hal as Grimlock: 2|3 → 2|4
+      * Gate crasher: 2|4 → 3|3
+      * Bard: 2|2 → 2|3
+      * Princess Leia: 3|2 → 4|2
+      * Poppy: 3|3 → 3|4
+      * Blue Squadron: Play: if you have a Sigil, give this +1|+1 → +2|+1
+      * Circus Blues: 3|3 → 4|3
+      * Sea dog: 3|3 → 3|4
+      * AT-ST: 3|3, Play: look at the top 3 cards of your deck → 4|3, Play: look at the top 2 cards of your deck
+      * Controller space pig: 3|3 → 3|4
+      * Beamer pig: 2|4 → 2|5
+      * Farmer pig: 2|2, Play: give another pig +2|+1 → 3|1, Play: give another pig +2|+2
+      * Charged Red: 3|3 → 3|4
+      * Super Bomb: 3|5 → 3|6
+      * Waiter Chuck: Play: give this +2 Atk or +2 Hp → Play: give this +3 Atk or +3 Hp
+      * Hatchling Stella: 4|4 → 4|5
+      * Lightning pig: 2|5 → 2|6
+      * Doctor pig: 4|4 → 4|5
+      * Imperial guard: 4|4 → 4|5
+      * Pyropig: 3|4 → 3|5
+      * Chuck: 4|7 → 5|7
+      * Homing bird: 5|5 → 5|6
+      * Peckmé Amidala: 4|4 → 5|4
+      * Space Terence: 3|4 → 3|5
+      * Foreman pig: 5|6 → 6|6
+      * Brute: 7|4 → 7|5
+      * Pumpkin pig: 4|5 → 5|5
+      * Plunger gun pig: 4|4 → 4|5
+      * Hatchling Chuck: 3|6 → 4|6
+      * Fired up Chuck: Play: make a 4|2 bird → 4|3 bird
+      * Telebird: 6|6 → 7|6
+
+
+Single-target buff tricks have always been kept weak. However, in this game, there was never much need to. Sure, you can create some sudden bursts of damage, but that requires an empty lane. In a game where birds and pigs attack the same round they’re played, the buffs they get should be close to a bird with no abilities. Giving Atk is always stronger and more impactful than Hp, so all of those cards give an additional 1 Hp.
+      * Super seeds: +2|+2 → +2|+3
+      * Boss blimp: +1|+2 → +2|+2
+      * Taco: +1|+2 → +1|+3
+      * Calvin swine: +3|+1 → +3|+2
+      * Poached eggs: +3 Hp → +4 Hp (Still +2 Hp the round after)
+      * Rage chili: +4|+2 → +4|+3
+      * Cabbage: +2|+4 → +2|+5
+      * Giant Growth: +3|+5 → +3|+6
+
+
+Giving Hp to targets has always been overvalued, even after the overhaul from 6 years ago.
+      * Royal aid: Give +4 Hp to any target→ +5 Hp
+      * Lick: Give +6 Hp to any target → +7 Hp
+      * Regrowth: 3 eggs, give a bird and the Nest +3 Hp → 1 egg, give target bird and the Nest +2 Hp
+      * Revitalization: Give +4 Hp to 2 different targets → Give +5 Hp to up to 2 targets (now allows you just to give +5 Hp to 1 target)
+      * Statue of Mighty Eagle: Give the Nest +6 Hp → +8 Hp
+      * Portal network: Countdown: 3 → 2.
+This card allows you to play a combo without interruptions. Since normal combos typically last only one or two rounds, reducing its countdown ensures it doesn't interfere with your normal plays while still allowing you to play it a round before your combo begins.
+      * Giant Muscle pig: Just 7 Hp → 8|8.
+      * Matilda’s medicine: 1 egg, Remove all Hp counters on a bird and give it +1 Atk → 0 eggs, Set a bird’s Hp to its base Hp.
+This change makes it clear what I actually mean by removing Hp counters on a bird. At the same time, this card gets a buff and can be used with Duel of Honor, clearing a weaker target and healing the bird immediately.
+      * Hot sauce: 1 egg, Deal -3 Hp to a pig. It can’t drop below 1 Hp from this → 0 eggs, Deal -2 Hp to a pig. It can’t drop below 1 Hp from this.
+      * Druid: 2 eggs, 2|2 → 1 egg, 2|1
+      * Sweets of doom: Set a bird or pig’s Atk|Hp to 3|3 → 4|2
+      * Dylan: 2|3, When this takes damage, deal -1 Hp to the Castle → 1|3, When this takes damage, deal -2 Hp to the Castle.
+Dylan has been reverted to its old form before the New AB&BP V2 P1 “buff”. Switching his ability from dealing 1 damage to 2 damage makes self-damaging him actually worth it, instead of feeling like a small bonus.
+      * Scary Chuck: 3 eggs, 2|1, Play: draw a card. If you play it this round, give this +1|+1 → 2 eggs, 1|1, Play: draw a card. If you play it this round, give this +1 Atk.
+      * Mage: This attacks in all lanes, but can’t gain Atk → This can’t have more than 2 Atk. When this attacks, it attacks in all lanes.
+One, better wording. Two, Mage’s Atk scales 4x with buffs, but Birds should be able to have some fun and buff it to 2 Atk.
+      * Dogzilla: Reworked. Now is a 2|4, When you stun a pig, stun it for 2 rounds instead. Play: stun a pig.
+Dogzilla has always been a super weak card. It’s just a 2|5 that keeps a pig stunned while Dogzilla is alive, which isn't very good for a 4-egg 2|5. This rework now enhances stun decks directly too. A buff to 2|5 is likely soon, but let’s see how it performs as a 2|4 first.
+      * Jo: 3|4 → 4|5
+      * Rainbird: 4|4 → 4|5 (still sets its Hp to 4 Hp)
+      * Samurai: 5 eggs, 5|5 → 4 eggs, 4|4
+These two birds have been known for being amazing value cards and getting amazing trades. However, since their nerfs, they both fell off hard and aren’t worth playing anymore. Their recent nerfs have been reverted to restore their fighting glory.
+      * Wizard: 5|5 → 5|6
+      * Thunderbird: 5 eggs, 5|5 → 4 eggs, 4|4
+      * Willow: 5 eggs, 4|6, This has +3 Atk while there are no pigs in this lane → 4 eggs, 3|5, This has +4 Atk while there are no pigs in this lane
+This card will be watched if 7 damage at round 4 is too much. 
+      * Birdquake: Recall all pigs with 3 Atk or less and stun all pigs with 4 Atk or more → Destroy all pigs with 3 Atk or less and stun all pigs with 4 Atk or more
+      * Bowcaster: Deal -8 Hp to a pig. Any excess damage goes to the pig to its right → Deal -7 Hp to target pig. Any excess damage continues to the next pig to your right. Bowcaster wasn’t released with only dealing excess damage to 1 pig to its right in mind, but that’s how it was written, so it stayed that way. Now it continues down the line and skips empty lanes, but does less damage.
+      * Off-duty Red: 3|5 → 3|6
+      * Shooting star: 6 eggs, Deal -5 Hp to all birds and pigs → 4 eggs, Deal -3 Hp to all birds and pigs
+Both Birds and Pigs are lacking 4-cost AoEs. This change lets Shooting star plug that gap and not get outclassed by Space Egg.
+      * Space Eagle: 6|9, Guard, Play: give this +2 Atk this round → 5|5, Guard, Play: destroy a pig in this lane.
+      * The Cellar of Dynamite: 5 eggs → 4 eggs.
+      * Landfill: 5 snouts → 4 snouts.
+      * Priestess: 4|6 → 4|7, and it now has the Lifesteal trait, cleanly replacing its ability
+      * Royal guard (Epic): 3|4 → 3|5, and it now has the Lifesteal trait, cleanly replacing its ability
+      * Shark pigs: 1|1 → 1|2
+      * Angry pig: 2 snouts, 2|1 → 1 snout, 1|1.
+Angry pig has been weak since its rework back in 2019. (It used to say When destroyed: deal -2 Hp to here and adjacent birds and pigs. It also is one of the first non-basic cards to ever be created.)  Increasing the damage dealt to the Nest to 3 damage makes it too similar to Pet Blue, so it is getting downscaled to 1 snout instead.
+      * Soldier pig: When a bird gets destroyed, give this +1 Atk → give this +1|+1.
+This card will be closely monitored after this buff to see if it scales too efficiently. I doubt it will though.
+      * Pig drone: Countdown: 3 → 4
+      * Chef pig: 2|2 → 1|3
+      * AT-AT: 2 snouts, 1|3 → 3 snouts, 2|3. Also downscaled back to Common like it was on release.
+      * Astro pig: 2|3 → 3|2
+      * Swimming pig: 3 snouts, 2|4 → 4 snouts, 3|5
+      * Pig plot potion: 3 snouts → 2 snouts 
+      * Apple vendor pig: 3|2, Play: gain +2 snouts this round only → 2|1, Play: gain +3 snouts this round only.
+This card launched as 4 snouts, 4|2, Play: gain +3 snouts this round only, to what it is before, and what it is now. 
+      * Postman pig: 4 snouts, 2|7 → 3 snouts, 2|5
+      * Flying search pig: 3|4 → 4|4
+      * Shaman: 3|4 → 3|5
+      * Fat pig: now has Rally: give this +1 Atk. He’s hungry!
+      * Dynamites: Reworked. Now says: Discard the top 4 cards of your deck. Deal -1 Hp to all enemies per each Trick discarded.
+      * Join the Pork side: Discard the top 4 cards of your deck → top 5 cards
+      * Count Dodo: 5|5, When you play a pig, give it +1|+1 → 3|6, After you play a pig, set its Atk|Hp to 3|3.
+      * Haunting Spirits: Deal -2 Hp to a bird per pig in your discard pile → Deal -2 Hp to target bird. Repeat per each pig in your discard pile.
+The main change is to clarify that the -2 Hp hits are separate actions that can target a different bird, not repeatedly deal -2 Hp to the same bird. This card is buffed to deal an extra -Hp hit.
+      * Chieftain: When another pig gets destroyed, give this +1|+1 → After another pig gets destroyed, give this +2|+1
+      * Dark Shaman: When this destroys a bird, make a 1|2 pig → When this attacks a bird with 3 Hp or less, make a pig with that bird’s Atk|Hp, then destroy that bird instead.
+      * Epic Sax pig: Before combat → Play and Before combat
+      * Night vision goggles: Look at the top 3 cards of your opponent’s deck. Put them back in any order → Look at the top 3 cards of your opponent’s deck. Put them on top or bottom in any order.
+If Sift is a keyword, this card will just say “Sift 3 for your opponent”.
+
+
+Nerfs:
+         * Santa Terence: 3|2 → 2|3 (or 2|2).
+Santa Terence’s effect has been underestimated. I want to keep it the same, so its base stats are slightly tuned down to compensate.
+         * Silver as Windblade: 3|3 → 3|2
+         * Hockey Matilda: 3 eggs, 3|2 → 4 eggs, 2|3.                      
+Oh boy, Hockey Matilda. This is a perfect example of an old card that has aged like wine as new cards are released. Cards like Chain reaction! and Kit Fisto were all released after this card, with the goal of making cycle decks viable. They are currently FAR too viable and strong at levels not seen before. This card has not only won at round 3, but also drawn their entire deck.
+         * Choose your bird: Draw 3 cards. Keep 1 and discard the others → Look at the top 3 cards in your deck. Put 1 in your hand.
+This card actually used to say something like this before it got simplified to draw 3 cards, keeping 1, and discarding the rest. However, this card has always been a problem with cards like Tricksters for years, while adding cards to your discard pile. This card now does neither.
+         * Mighty Falcon: Makes a 4|3 bird → 3|2 bird.
+This card provided too much value, especially when put side-by-side with Painter pig. This card is still quite strong, just not as much.
+         * Very Angry: removed from the game.
+This card launched in ABH V7 as “A bird gets +2 Atk this round. If it attacks multiple targets, it gets +1 Atk instead”. It then got buffed to be permanent, before then getting buffed to +3 Atk while still only giving +1 Atk to multi-target attackers. However, this has never been great for the game, and a 1 egg +3 Atk is too flexible and too easy to set up combos with. Due to the nature of this card and other single-target buffing cards like Power potion, this card is not reworkable and thus removed from the game.
+         * Chuck as Bumblebee: 2 eggs, 2|2 → 3 eggs, 2|3
+         * Off-duty Matilda: Play: draw a card, then discard a card → Boost—discard a card: draw a card.
+The 8 bird cards above are the core of so many Aggro and Tempo decks, and are all incredibly strong.
+         * Egg: When destroyed: make a 4|3 bird here → Finale: make a 3|3 bird here
+         * Dramatic return: When destroyed: make an exact copy with +3|+4 → Finale: make an exact copy with +3|+2
+         * Gaia: 4|3 → 4|2
+Reverts the buff that was never logged.
+         * Necromancer: 4|3 → 3|3
+This card was purposefully released strong to see how well it would perform, and it is performing too well. Being able to put any pig in your discard pile back to your hand is very strong indeed.
+         * Arena pig: 2|1 → 1|2.
+         * Test piggy: Play: deal -3 Hp to the Nest and Castle → -2 Hp to the Nest and Castle. These 1 snout rare pigs have been an auto-include in every single Aggro deck. They have been nerfed to reduce their impact.
+         * Space pig: Piercing → Bubble
+Not only is Space pig THE character in the Angryverse to literally have a bubble, but a 1-snout pig with Piercing is also way too strong and way too flexible with all buffing Tricks, especially Demonic Transform.
+         * Trash collector pig: 1|2 → 1|1
+         * Agent pig: Before Combat: make a 1|1 pig in front of a bird → Play: before combat this round, make a 1|1 pig in front of a bird
+         * Umbrella pig: this is unaffected by bird tricks → Ward 1 egg
+         * Ghost: this is unaffected by bird tricks → Ward 1 egg
+         * Sword spirit: the Castle is unaffected by bird tricks → the Castle has Ward 1 egg
+         * Banshee: 7|7, this is unaffected by bird tricks → 7|6, Ward 2 eggs. This card was released as an 8 snout 8|8 back in ABH V7 in 2020, got buffed to 9|8, then to a 9|9, and recently got downscaled to a 6 snout 7|7. It is a *tad* too strong currently, so it is losing 1 Hp.
+With the arrival of Ward, all of the “this is unaffected by” effects have been reworked, so they no longer have the binary interaction of being immune to Tricks but nothing else.
+         * Big boss: Play: all pigs do a bonus attack → this and adjacent pigs do a bonus attack. Can you even believe this card launched as a 5 snout 2|3? I still remember when it had to be emergency-nerfed before the next balance patch. This card is still too strong, and making only adjacent pigs do a bonus attack reduces the deadly overlap with Chemist pig.
+         * Helmet pig as Galvatron: 3 snouts, 2|1 → 4 snouts, 2|2
+Reverts the buff that was never logged. This card has always been way too strong and flexible, allowing a bonus attack combined with a move and a 2|1 body.
+
+
+Potential Buffs:
+            * The Superweapon
+
+
+Potential Nerfs:
+            * Pig snot
+            * Bounty
+            * Jewel

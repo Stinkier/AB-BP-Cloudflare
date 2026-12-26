@@ -4,6 +4,7 @@ import {
   formatExtraCost,
   formatWardBadge,
   normalizeChainSpec,
+  type CardDef,
   type CardType,
   type ConditionKind,
   type ExtraCostSpec,
@@ -14,6 +15,8 @@ import {
   type TraitKind,
   type WardSpec,
 } from './cards';
+import { getActiveCard, getActiveCatalog } from '../data/v4PreviewOverrides';
+import { buildBoostCardVariants } from '../utils/boostVariants';
 export type { Side };
 
 export const RULES = {
@@ -124,6 +127,7 @@ export interface UnitInstance {
   tmpAtk: number;
   tmpHp?: number;
   stunRound: number;
+  stunUntilRound?: number;
   pierce: boolean;
   bubble?: boolean;
   lifesteal?: boolean;
@@ -144,6 +148,8 @@ export interface UnitInstance {
   markedStunUid?: number;
   drawUnstunLeft?: number;
   storedCard?: CardInstance & { ownerSide?: Side };
+  linkedHandCardUid?: number;
+  lockedHandUid?: number;
   playedFromHand?: boolean;
   playedRound?: number;
   damageCount?: number;
@@ -221,6 +227,9 @@ export interface SplitCardOption {
   key: string;
   text: string;
   disabled?: boolean;
+  cost?: number;
+  atk?: number;
+  hp?: number;
 }
 
 export interface DeckRevealCard {
@@ -246,17 +255,20 @@ export interface PendingUiSpec {
   sourceCardKey?: string;
   sourceType?: 'unit' | 'trick' | 'sigil';
   canCancel?: boolean;
+  hideHeader?: boolean;
   title?: string;
   subtitle?: string;
   stepIndex?: number;
   stepTotal?: number;
   splitOptions?: SplitCardOption[];
   cards?: DeckRevealCard[];
+  cardActionLabel?: string;
   spendResource?: 'eggs' | 'snouts';
   spendMax?: number;
   spendPerUnitLabel?: string;
   discardOwner?: Side;
   anchor?: { kind: 'unit' | 'sigil'; side: Side; laneOrSlot: number };
+  allowBottom?: boolean;
 }
 
 export interface PendingPrompt {
@@ -405,6 +417,17 @@ export interface Task extends TaskSpec {
   startingReactNow?: boolean;
   paladinHeal?: number;
   queuedBuffs?: { atk: number; hp: number; roundOnly?: boolean; round: number; src: string }[];
+  linkedHandCardUid?: number;
+  copiedKey?: string;
+  copiedTraits?: {
+    pierce?: boolean;
+    bubble?: boolean;
+    lifesteal?: boolean;
+    ward?: WardSpec;
+    grantedTraits?: TraitKind[];
+    tmpTraits?: TraitKind[];
+  };
+  preferredLane?: number;
 }
 
 export interface DeferredTriggerEntry {
@@ -475,6 +498,7 @@ export interface GameState {
   endReason: 'inactivity' | 'concede' | 'round_limit' | null;
   pending: PendingPrompt | null;
   stack: Task[];
+  roundBeforeCombatTasks?: Task[];
   deferPlayCostTriggers?: DeferredTriggerEntry[] | null;
   playUndo?: { side: Side; snapshot: string; logLen: number } | null;
   log: string[];
@@ -497,6 +521,7 @@ export interface GameState {
     rem: { main: Record<Side, number>; react: Record<Side, number> };
     cap: { main: number; react: number };
   };
+  isV4Preview?: boolean;
   players: Record<Side, PlayerState>;
 }
 
@@ -531,6 +556,7 @@ export interface HandCardView {
   cost: number;
   ok: boolean;
   recalledThisRound?: boolean;
+  locked?: boolean;
   lanes: number[] | null;
   sigilSlots: number[] | null;
   targets: string[] | null;
@@ -591,14 +617,16 @@ export interface PlayerView {
     lanes: (UnitView | null)[];
     eggs: number;
   };
+  isV4Preview?: boolean;
   pending: { mine: true; prompt: string; options: PendingOption[]; ui?: PendingUiSpec } | { mine: false } | null;
   log: string[];
 }
 
 export const other = (s: Side): Side => (s === 'B' ? 'P' : 'B');
 const unitEffKey = (u: { key: string; copiedKey?: string }): string => u.copiedKey || u.key;
-const unitDef = (u: { key: string; copiedKey?: string }) => CARDS[u.copiedKey || u.key];
-const NAME = (u: { key: string }) => CARDS[u.key].name;
+const activeCards = (S?: { isV4Preview?: boolean } | null): Record<string, CardDef> => getActiveCatalog(Boolean(S?.isV4Preview));
+const unitDef = (u: { key: string; copiedKey?: string }, S?: { isV4Preview?: boolean } | null): CardDef => getActiveCard(u.copiedKey || u.key, Boolean(S?.isV4Preview))!;
+const NAME = (u: { key: string }, S?: { isV4Preview?: boolean } | null): string => getActiveCard(u.key, Boolean(S?.isV4Preview))?.name || u.key;
 const LATE_COST_SCOPES = new Set(['ownCost1To0', 'allCostLe1To2', 'firstOwnUnit0', 'ownUnitSet1']);
 const SIDE_WORD: Record<Side, string> = { B: 'bird', P: 'pig' };
 const BASE_WORD: Record<Side, string> = { B: 'Nest', P: 'Castle' };
@@ -879,13 +907,13 @@ function traceRecordStatDelta(
   });
 }
 
-function captureTraceUnits(beforeSnap: BoardSnap): Record<number, EngineTraceUnitSnap> {
+function captureTraceUnits(beforeSnap: BoardSnap, S?: { isV4Preview?: boolean } | null): Record<number, EngineTraceUnitSnap> {
   const out: Record<number, EngineTraceUnitSnap> = {};
   for (const [uid, u] of beforeSnap.units) {
     out[uid] = {
       uid,
       key: u.key,
-      name: CARDS[u.key]?.name || u.key,
+      name: activeCards(S)[u.key]?.name || u.key,
       side: u.side,
       lane: u.lane,
       atk: u.atk,
@@ -923,7 +951,7 @@ function computeHandCosts(S: GameState, side: Side): Record<number, number> {
   const P = S.players?.[side];
   if (!P) return out;
   for (const c of P.hand) {
-    if (!CARDS[c.key]) continue;
+    if (!activeCards(S)[c.key]) continue;
     out[c.uid] = costOf(S, side, c);
   }
   return out;
@@ -995,13 +1023,13 @@ function emitUnitEnter(S: GameState, side: Side, lane: number, unit: UnitInstanc
     shielded: isShielded(S, side, unit),
     piercing: isPiercing(S, side, lane, unit),
     guard: isGuard(unit, S, side),
-    repel: isRepel(unit),
-    repelActive: isRepel(unit) && unit.playedRound === S.round,
+    repel: isRepel(unit, S),
+    repelActive: isRepel(unit, S) && unit.playedRound === S.round,
     bubble: hasBubble(unit),
-    lifesteal: hasLifesteal(unit),
-    ward: getUnitWard(unit),
+    lifesteal: hasLifesteal(unit, S),
+    ward: getUnitWard(unit, S),
     stunned: isStunned(S, unit),
-    hasAtk: unitHasAtk(unit),
+    hasAtk: unitHasAtk(unit, S),
   });
 }
 
@@ -1085,15 +1113,15 @@ function captureBoardSnap(S: GameState): BoardSnap {
         lane,
         atk: Math.max(0, effAtk(S, side, u)),
         hp: Math.max(0, effHp(S, side, u)),
-        hasAtk: unitHasAtk(u),
+        hasAtk: unitHasAtk(u, S),
         shielded: isShielded(S, side, u),
         piercing: isPiercing(S, side, lane, u),
         guard: isGuard(u, S, side),
-        repel: isRepel(u),
-        repelActive: isRepel(u) && u.playedRound === S.round,
+        repel: isRepel(u, S),
+        repelActive: isRepel(u, S) && u.playedRound === S.round,
         bubble: hasBubble(u),
-        lifesteal: hasLifesteal(u),
-        wardKey: wardSnapKey(getUnitWard(u)),
+        lifesteal: hasLifesteal(u, S),
+        wardKey: wardSnapKey(getUnitWard(u, S)),
         stunned: isStunned(S, u),
         effects: activeEffectsOf(S, side, lane, u),
       });
@@ -1121,9 +1149,9 @@ function emitBoardDelta(S: GameState, before: BoardSnap, beforeEvId: number, isR
         key: ev.key,
         side: ev.side,
         lane: ev.lane,
-        atk: ev.atk ?? (CARDS[ev.key]?.atk ?? 0),
-        hp: ev.hp ?? (CARDS[ev.key]?.hp ?? 1),
-        hasAtk: ev.hasAtk ?? CARDS[ev.key]?.atk != null,
+        atk: ev.atk ?? (activeCards(S)[ev.key]?.atk ?? 0),
+        hp: ev.hp ?? (activeCards(S)[ev.key]?.hp ?? 1),
+        hasAtk: ev.hasAtk ?? activeCards(S)[ev.key]?.atk != null,
         shielded: !!ev.shielded,
         piercing: !!ev.piercing,
         guard: !!ev.guard,
@@ -1243,7 +1271,7 @@ function emitBoardDelta(S: GameState, before: BoardSnap, beforeEvId: number, isR
       repelActive: cur.repelActive,
       bubble: cur.bubble,
       lifesteal: cur.lifesteal,
-      ward: uOnBoard ? getUnitWard(uOnBoard) : null,
+      ward: uOnBoard ? getUnitWard(uOnBoard, S) : null,
       stunned: cur.stunned,
       isIncrease,
       isDecrease,
@@ -1379,7 +1407,7 @@ function discardFrom(
 }
 
 function mkUnit(S: GameState, key: string, { uid, token = false, madeBy }: { uid?: number; token?: boolean; madeBy?: string } = {}): UnitInstance {
-  const d = CARDS[key];
+  const d = activeCards(S)[key];
   S.seq = (S.seq || 0) + 1;
   const baseA = d.atk ?? 0;
   return {
@@ -1415,6 +1443,7 @@ export function newGame({
   timeScale = 1,
   noTimer = false,
   startHp,
+  isV4Preview = false,
 }: {
   deckB: [string, number][];
   deckP: [string, number][];
@@ -1425,6 +1454,7 @@ export function newGame({
   timeScale?: number;
   noTimer?: boolean;
   startHp?: number | { B?: number; P?: number };
+  isV4Preview?: boolean;
 }): GameState {
   const initialSeed = (seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
   const ts = timeScale > 0 ? timeScale : 1;
@@ -1485,6 +1515,7 @@ export function newGame({
     firstPass: null,
     strikes: { B: 0, P: 0 },
     noTimer: !!noTimer,
+    isV4Preview: Boolean(isV4Preview),
     mullDeadline: noTimer ? 0 : now + Math.round(RULES.TIMER.MULLIGAN * 1000 * ts),
     timer: {
       kind: null,
@@ -1543,7 +1574,7 @@ function drawCardsList(
       if (!S.drawnThisRound) S.drawnThisRound = { B: 0, P: 0 };
       S.drawnThisRound[side] += drawn.length;
       if (opts.reveal) {
-        log(S, `${P.name} draws and reveals ${drawn.map((c) => CARDS[c.key]?.name || c.key).join(', ')}.`);
+        log(S, `${P.name} draws and reveals ${drawn.map((c) => activeCards(S)[c.key]?.name || c.key).join(', ')}.`);
       } else {
         log(S, `${P.name} draws ${drawn.length} card${drawn.length > 1 ? 's' : ''}.`);
       }
@@ -1552,7 +1583,7 @@ function drawCardsList(
         if (u.drawUnstunLeft && u.drawUnstunLeft > 0) {
           u.drawUnstunLeft = Math.max(0, u.drawUnstunLeft - drawn.length);
           if (u.drawUnstunLeft === 0) {
-            log(S, `${NAME(u)} is no longer stunned!`);
+            log(S, `${NAME(u, S)} is no longer stunned!`);
           }
         }
       }
@@ -1598,16 +1629,17 @@ const leftToRightLanes = (side: Side) => (side === 'B' ? [1, 2, 3, 4] : [4, 3, 2
 
 function resolveTokenForSide(
   spec: keyof typeof TOKEN_SPECS,
-  targetSide: Side
+  targetSide: Side,
+  S?: { isV4Preview?: boolean } | null
 ): { key: string; overrideAtk?: number; overrideHp?: number } {
   const baseKey = TOKEN_SPECS[spec];
-  const baseDef = CARDS[baseKey];
+  const baseDef = activeCards(S)[baseKey];
   if (!baseDef || baseDef.side === targetSide) return { key: baseKey };
   const flippedKey =
     targetSide === 'P'
       ? baseKey.replace(/^bird_/, 'pig_')
       : baseKey.replace(/^pig_/, 'bird_');
-  if (flippedKey !== baseKey && CARDS[flippedKey]?.token && CARDS[flippedKey].side === targetSide) {
+  if (flippedKey !== baseKey && activeCards(S)[flippedKey]?.token && activeCards(S)[flippedKey].side === targetSide) {
     return { key: flippedKey };
   }
   return {
@@ -1664,29 +1696,33 @@ function healBaseCapped(S: GameState, side: Side, amount: number, srcLabel?: str
 }
 
 const hasBubble = (u: UnitInstance): boolean => !!u.bubble;
-const hasLifesteal = (u: UnitInstance): boolean =>
+const hasLifesteal = (u: UnitInstance, S: GameState): boolean =>
   !!u.lifesteal ||
-  !!unitDef(u)?.lifesteal ||
-  unitDef(u)?.lifestealBaseCap != null ||
+  !!unitDef(u, S)?.lifesteal ||
+  unitDef(u, S)?.lifestealBaseCap != null ||
   !!u.grantedTraits?.includes('lifesteal') ||
   !!u.tmpTraits?.includes('lifesteal');
-const getUnitWard = (u: UnitInstance): WardSpec | null => u.ward ?? unitDef(u)?.ward ?? null;
+const getUnitWard = (u: UnitInstance, S: GameState): WardSpec | null => u.ward ?? unitDef(u, S)?.ward ?? null;
 
-const hasTrait = (u: UnitInstance, tr: TraitKind) => {
+const hasTrait = (u: UnitInstance, tr: TraitKind, S: GameState) => {
   if (tr === 'bubble') return hasBubble(u);
-  if (tr === 'lifesteal') return hasLifesteal(u);
-  if (tr === 'ward') return !!getUnitWard(u);
-  return !!unitDef(u)[tr] || !!u.grantedTraits?.includes(tr) || !!u.tmpTraits?.includes(tr);
+  if (tr === 'lifesteal') return hasLifesteal(u, S);
+  if (tr === 'ward') return !!getUnitWard(u, S);
+  return !!unitDef(u, S)[tr] || !!u.grantedTraits?.includes(tr) || !!u.tmpTraits?.includes(tr);
 };
-const isStunned = (S: GameState, u: UnitInstance) => u.stunRound === S.round || (u.drawUnstunLeft ?? 0) > 0;
-const isGuard = (u: UnitInstance, S?: GameState, side?: Side) => {
-  if (hasTrait(u, 'guard')) return true;
-  if (S && side) {
-    return S.players[side].lanes.some((a) => a && a.uid !== u.uid && unitDef(a)?.grantOtherAlliesGuard);
+const isStunned = (S: GameState, u: UnitInstance) =>
+  u.stunRound === S.round || (u.stunUntilRound != null && u.stunUntilRound >= S.round) || (u.drawUnstunLeft ?? 0) > 0;
+function isHandCardLocked(S: GameState, side: Side, cardUid: number): boolean {
+  return unitsOf(S, side).some((x) => x.u.lockedHandUid === cardUid);
+}
+const isGuard = (u: UnitInstance, S: GameState, side?: Side) => {
+  if (hasTrait(u, 'guard', S)) return true;
+  if (side) {
+    return S.players[side].lanes.some((a) => a && a.uid !== u.uid && unitDef(a, S)?.grantOtherAlliesGuard);
   }
   return false;
 };
-const isRepel = (u: UnitInstance) => hasTrait(u, 'repel');
+const isRepel = (u: UnitInstance, S: GameState) => hasTrait(u, 'repel', S);
 
 function evalCondition(
   S: GameState,
@@ -1768,7 +1804,7 @@ function extraCardDamage(S: GameState, side: Side, sourceUid?: number, trickBonu
   let bonus = trickBonus;
   for (const { u } of unitsOf(S, side)) {
     if (sourceUid != null && u.uid === sourceUid) continue;
-    const b = unitDef(u)?.otherCardsDmgBonus;
+    const b = unitDef(u, S)?.otherCardsDmgBonus;
     if (b) bonus += b;
   }
   return bonus;
@@ -1802,12 +1838,12 @@ function passiveBonus(
 
   for (const s of S.players[side].sigils) {
     if (!s) continue;
-    const aura = CARDS[s.key]?.passiveAura;
+    const aura = activeCards(S)[s.key]?.passiveAura;
     if (aura) {
       if (aura.atk) addPassiveAtk(aura.atk);
       if (aura.hp) hp += aura.hp;
     }
-    const ca = CARDS[s.key]?.condAura;
+    const ca = activeCards(S)[s.key]?.condAura;
     if (ca) {
       if (ca.kind === 'leftmostOwn') {
         if (leftmostOwnLane < 0) {
@@ -1826,7 +1862,7 @@ function passiveBonus(
   // Enemy passive debuff auras from sigils (e.g., Weaken: Birds have -2 Atk)
   for (const s of S.players[opp].sigils) {
     if (!s) continue;
-    const ea = CARDS[s.key]?.enemyPassiveAura;
+    const ea = activeCards(S)[s.key]?.enemyPassiveAura;
     if (ea) {
       if (ea.atk) addPassiveAtk(ea.atk);
       if (ea.hp) hp += ea.hp;
@@ -1839,14 +1875,14 @@ function passiveBonus(
     if (unitEffKey(ally) === 'samba_bird' && uIdx >= 0 && isToRight) {
       addPassiveAtk(2);
     }
-    const aura = unitDef(ally)?.passiveAura;
+    const aura = unitDef(ally, S)?.passiveAura;
     if (!aura) continue;
     if (aura.includeSelf === false && ally.uid === u.uid) continue;
     if (aura.atk) addPassiveAtk(aura.atk);
     if (aura.hp) hp += aura.hp;
   }
   // Self dynamic auras (e.g., Robo-Tilda: +1 Atk per card drawn this round)
-  const selfDef = unitDef(u);
+  const selfDef = unitDef(u, S);
   const selfCondAura = selfDef?.condAura;
   if (selfCondAura?.kind === 'perDrawnThisRound') {
     const drawn = S.drawnThisRound?.[side] ?? 0;
@@ -1861,7 +1897,7 @@ function passiveBonus(
   // Opposing-lane Atk debuff aura (Bat pig)
   if (lane > 0) {
     const oppUnit = S.players[opp].lanes[lane - 1];
-    const laneAura = oppUnit ? unitDef(oppUnit)?.laneEnemyAtkAura : undefined;
+    const laneAura = oppUnit ? unitDef(oppUnit, S)?.laneEnemyAtkAura : undefined;
     if (laneAura) addPassiveAtk(laneAura);
   }
   return { atk: posAtk - negAtk, posAtk, negAtk, hp };
@@ -1875,33 +1911,33 @@ function activeEffectsOf(S: GameState, side: Side, lane: number, u: UnitInstance
   }
   // Dynamic passive auras from sigils
   if (side === 'B' && hasSigil(S, 'B', 'energize')) {
-    out.push({ source: CARDS.energize?.name || 'Energize', text: '+3 Atk' });
+    out.push({ source: activeCards(S).energize?.name || 'Energize', text: '+3 Atk' });
   }
   if (side === 'B' && hasSigil(S, 'B', 'sharp_beaks') && !u.cantMultiTarget) {
-    out.push({ source: CARDS.sharp_beaks?.name || 'Sharp beaks', text: 'Piercing' });
+    out.push({ source: activeCards(S).sharp_beaks?.name || 'Sharp beaks', text: 'Piercing' });
   }
   const ownUnits = unitsOf(S, side);
   const leftmostOwnLane = leftToRightLanes(side).find((l) => !!S.players[side].lanes[l - 1]) ?? 0;
   for (const s of S.players[side].sigils) {
     if (!s) continue;
-    const aura = CARDS[s.key]?.passiveAura;
+    const aura = activeCards(S)[s.key]?.passiveAura;
     if (aura && (aura.atk || aura.hp)) {
-      out.push({ source: CARDS[s.key].name, text: formatStatEffect(aura.atk, aura.hp) });
+      out.push({ source: activeCards(S)[s.key].name, text: formatStatEffect(aura.atk, aura.hp) });
     }
-    const ca = CARDS[s.key]?.condAura;
+    const ca = activeCards(S)[s.key]?.condAura;
     if (ca) {
       if (ca.kind === 'leftmostOwn' && lane === leftmostOwnLane) {
-        out.push({ source: CARDS[s.key].name, text: formatStatEffect(ca.atk, ca.hp) });
+        out.push({ source: activeCards(S)[s.key].name, text: formatStatEffect(ca.atk, ca.hp) });
       } else if (ca.kind === 'max2OwnUnits' && ownUnits.length <= 2) {
-        out.push({ source: CARDS[s.key].name, text: formatStatEffect(ca.atk, ca.hp) });
+        out.push({ source: activeCards(S)[s.key].name, text: formatStatEffect(ca.atk, ca.hp) });
       }
     }
   }
   for (const s of S.players[opp].sigils) {
     if (!s) continue;
-    const ea = CARDS[s.key]?.enemyPassiveAura;
+    const ea = activeCards(S)[s.key]?.enemyPassiveAura;
     if (ea && (ea.atk || ea.hp)) {
-      out.push({ source: CARDS[s.key].name, text: formatStatEffect(ea.atk, ea.hp) });
+      out.push({ source: activeCards(S)[s.key].name, text: formatStatEffect(ea.atk, ea.hp) });
     }
   }
   // Dynamic passive auras from allied units
@@ -1909,43 +1945,43 @@ function activeEffectsOf(S: GameState, side: Side, lane: number, u: UnitInstance
   S.players[side].lanes.forEach((ally, allyIdx) => {
     if (!ally) return;
     const allyEff = unitEffKey(ally);
-    const allyDef = unitDef(ally);
+    const allyDef = unitDef(ally, S);
     const isToRight = side === 'B' ? uIdx > allyIdx : uIdx < allyIdx;
     if (allyEff === 'samba_bird' && isToRight) {
-      out.push({ source: NAME(ally), text: '+2 Atk' });
+      out.push({ source: NAME(ally, S), text: '+2 Atk' });
     }
     if (allyEff === 'altruistic_matilda' && ally.uid !== u.uid) {
-      out.push({ source: NAME(ally), text: 'Shielded' });
+      out.push({ source: NAME(ally, S), text: 'Shielded' });
     }
     if (allyEff === 'chemist_pig' && Math.abs(allyIdx - uIdx) === 1 && !u.cantMultiTarget) {
-      out.push({ source: NAME(ally), text: 'Piercing' });
+      out.push({ source: NAME(ally, S), text: 'Piercing' });
     }
     if (allyDef?.grantOtherAlliesGuard && ally.uid !== u.uid) {
-      out.push({ source: NAME(ally), text: 'Guard' });
+      out.push({ source: NAME(ally, S), text: 'Guard' });
     }
     const aura = allyDef?.passiveAura;
     if (aura && (aura.atk || aura.hp)) {
       if (aura.includeSelf === false && ally.uid === u.uid) return;
-      out.push({ source: NAME(ally), text: formatStatEffect(aura.atk, aura.hp) });
+      out.push({ source: NAME(ally, S), text: formatStatEffect(aura.atk, aura.hp) });
     }
   });
-  const selfDef = unitDef(u);
+  const selfDef = unitDef(u, S);
   const selfCondAura = selfDef?.condAura;
   if (selfCondAura?.kind === 'perDrawnThisRound' && (S.drawnThisRound?.[side] ?? 0) > 0) {
     const n = (S.drawnThisRound?.[side] ?? 0) * (selfCondAura.atk ?? 1);
-    out.push({ source: NAME(u), text: formatStatEffect(n, 0, 'this round'), temporary: true });
+    out.push({ source: NAME(u, S), text: formatStatEffect(n, 0, 'this round'), temporary: true });
   }
   const condAtk = selfDef?.condSelfAtk;
   if (condAtk && evalCondition(S, side, { lane, uid: u.uid }, condAtk.cond)) {
-    out.push({ source: NAME(u), text: formatStatEffect(condAtk.atk, 0) });
+    out.push({ source: NAME(u, S), text: formatStatEffect(condAtk.atk, 0) });
   }
   const oppUnit = S.players[opp].lanes[uIdx];
-  const oppLaneAura = oppUnit ? unitDef(oppUnit)?.laneEnemyAtkAura : undefined;
+  const oppLaneAura = oppUnit ? unitDef(oppUnit, S)?.laneEnemyAtkAura : undefined;
   if (oppUnit && oppLaneAura) {
-    out.push({ source: NAME(oppUnit), text: formatStatEffect(oppLaneAura, 0) });
+    out.push({ source: NAME(oppUnit, S), text: formatStatEffect(oppLaneAura, 0) });
   }
   if (u.protectedByUid && S.players[side].lanes.some((a) => a && a.uid === u.protectedByUid)) {
-    out.push({ source: NAME(u), text: "Can't take damage" });
+    out.push({ source: NAME(u, S), text: "Can't take damage" });
   }
   if (u.dmgImmuneRound === S.round || (side === 'P' && hasSigil(S, 'P', 'super_glue'))) {
     out.push({ source: 'Protected', text: "Can't take damage this round", temporary: true });
@@ -2019,8 +2055,8 @@ function syncCachedAtk(u: UnitInstance) {
   u.tmpAtk = all - perm;
 }
 
-function unitHasAtk(u: UnitInstance): boolean {
-  return Boolean(u.hasAtk || CARDS[u.key]?.atk != null);
+function unitHasAtk(u: UnitInstance, S?: { isV4Preview?: boolean } | null): boolean {
+  return Boolean(u.hasAtk || activeCards(S)[u.key]?.atk != null);
 }
 
 function setBaseAtkReset(u: UnitInstance, newBaseAtk: number, markHasAtk = true) {
@@ -2076,10 +2112,13 @@ function effAtk(S: GameState, side: Side, u: UnitInstance): number {
   ensureAtkModsInit(u);
   const pb = passiveBonus(S, side, u);
   const raw = Math.max(0, evalLayer1Atk(u, pb.posAtk) + pb.posAtk - pb.negAtk);
-  const ud = unitDef(u);
-  const res = ud?.cantGainAtk
+  const ud = unitDef(u, S);
+  let res = ud?.cantGainAtk
     ? Math.min(u.copiedKey ? (u.baseAtk ?? u.atk) : (ud.atk ?? 0), raw)
     : raw;
+  if (ud?.maxAtkCap != null) {
+    res = Math.min(ud.maxAtkCap, res);
+  }
   if (res > 0) u.hasAtk = true;
   return res;
 }
@@ -2088,11 +2127,11 @@ export function effHp(S: GameState, side: Side, u: UnitInstance): number {
   return u.hp + (u.tmpHp || 0) + pb.hp;
 }
 function isShielded(S: GameState, side: Side, u: UnitInstance): boolean {
-  return hasTrait(u, 'shielded') || hasUnitKey(S, side, 'altruistic_matilda');
+  return hasTrait(u, 'shielded', S) || hasUnitKey(S, side, 'altruistic_matilda');
 }
 function isPiercing(S: GameState, side: Side, lane: number, u: UnitInstance): boolean {
   if (u.cantMultiTarget) return false;
-  if (hasTrait(u, 'piercing') || u.pierce) return true;
+  if (hasTrait(u, 'piercing', S) || u.pierce) return true;
   if (side === 'B' && hasSigil(S, 'B', 'sharp_beaks')) return true;
   for (const dl of [lane - 1, lane + 1]) {
     const n = S.players[side].lanes[dl - 1];
@@ -2103,7 +2142,7 @@ function isPiercing(S: GameState, side: Side, lane: number, u: UnitInstance): bo
 function isLaneRepelled(S: GameState, enteringSide: Side, lane: number): boolean {
   const opp = other(enteringSide);
   const e = S.players[opp].lanes[lane - 1];
-  return !!(e && isRepel(e) && e.playedRound === S.round);
+  return !!(e && isRepel(e, S) && e.playedRound === S.round);
 }
 function filterRepelLanes(S: GameState, enteringSide: Side, lanes: number[]): number[] {
   if (lanes.length <= 1) return lanes;
@@ -2118,7 +2157,7 @@ function openLanes(S: GameState, side: Side): number[] {
 function isLaneBlockedByEnemyPlay(S: GameState, enteringSide: Side, lane: number, unitAtk: number): boolean {
   const opp = other(enteringSide);
   const e = S.players[opp].lanes[lane - 1];
-  const maxBlk = e ? unitDef(e)?.blockEnemyPlayMaxAtk : undefined;
+  const maxBlk = e ? unitDef(e, S)?.blockEnemyPlayMaxAtk : undefined;
   return maxBlk != null && unitAtk <= maxBlk;
 }
 function canEnterSpecificLane(
@@ -2142,7 +2181,7 @@ function legalLanes(S: GameState, side: Side, cardKey?: string, overrideAtk?: nu
   const open = openLanes(S, side);
   const opp = other(side);
   const unitAtk =
-    overrideAtk != null ? overrideAtk : cardKey && CARDS[cardKey]?.type === 'unit' ? (CARDS[cardKey].atk ?? 0) : undefined;
+    overrideAtk != null ? overrideAtk : cardKey && activeCards(S)[cardKey]?.type === 'unit' ? (activeCards(S)[cardKey].atk ?? 0) : undefined;
   let allowed = open;
   // Filter lanes blocked by enemy lane-play restrictions (Scary Terence, Helipig)
   if (unitAtk != null) {
@@ -2152,7 +2191,7 @@ function legalLanes(S: GameState, side: Side, cardKey?: string, overrideAtk?: nu
   // unless no other lanes are available.
   allowed = filterRepelLanes(S, side, allowed);
   // Tusken Raider: can only be played in your left-most open lane
-  if (cardKey && CARDS[cardKey]?.leftmostOpenOnly) {
+  if (cardKey && activeCards(S)[cardKey]?.leftmostOpenOnly) {
     const leftFirst = leftToRightLanes(side).find((l) => allowed.includes(l));
     return leftFirst != null ? [leftFirst] : [];
   }
@@ -2163,12 +2202,12 @@ function legalLanes(S: GameState, side: Side, cardKey?: string, overrideAtk?: nu
   return guarded.length ? guarded : allowed;
 }
 function hasPlayCost(d: (typeof CARDS)[string] | undefined): boolean {
-  return !!(d && (d.playCostDiscard || d.playCostOwnDmg || d.playCostDestroyOwn));
+  return !!(d && (d.playCostDiscard || d.playCostOwnDmg || d.playCostDestroyOwn || d.playCostCopyOwn));
 }
 function canPlayUnitAfterVacatingLane(S: GameState, side: Side, laneToVacate: number, cardKey: string): boolean {
-  const cardAtk = CARDS[cardKey]?.atk ?? 0;
+  const cardAtk = activeCards(S)[cardKey]?.atk ?? 0;
   const oppU = S.players[other(side)].lanes[laneToVacate - 1];
-  const maxBlk = oppU ? unitDef(oppU)?.blockEnemyPlayMaxAtk : undefined;
+  const maxBlk = oppU ? unitDef(oppU, S)?.blockEnemyPlayMaxAtk : undefined;
   return !(maxBlk != null && cardAtk <= maxBlk);
 }
 function willPlayCostDmgOpenLegalLane(
@@ -2181,7 +2220,7 @@ function willPlayCostDmgOpenLegalLane(
 ): boolean {
   const u = S.players[side].lanes[lane - 1];
   if (!u || amount <= 0) return false;
-  const ud = unitDef(u);
+  const ud = unitDef(u, S);
   if (side === 'P' && hasSigil(S, 'P', 'super_glue')) return false;
   if (u.dmgImmuneRound === S.round) return false;
   if (ud?.dmgImmuneOddRound && S.round % 2 === 1) return false;
@@ -2203,7 +2242,7 @@ function willPlayCostDmgOpenLegalLane(
   if (dmg < before || dmg <= 0) return false;
   if (!noRedirect) {
     const savior = unitsOf(S, side)
-      .filter((x) => x.u.uid !== u.uid && unitDef(x.u)?.redirectAllyLethal)
+      .filter((x) => x.u.uid !== u.uid && unitDef(x.u, S)?.redirectAllyLethal)
       .sort((a, b) => a.lane - b.lane || enterOrder(a.u) - enterOrder(b.u))[0];
     if (savior) {
       return willPlayCostDmgOpenLegalLane(S, side, savior.lane, amount, cardKey, true);
@@ -2216,7 +2255,7 @@ export function costOf(
   side: Side,
   card: { key: string; uid?: number; setCost?: number; costDelta?: number; roundCostDelta?: { round: number; delta: number } }
 ): number {
-  const d = CARDS[card.key];
+  const d = activeCards(S)[card.key];
   const opp = other(side);
   const P = S.players[side];
   let c = card.setCost != null ? card.setCost : d.cost;
@@ -2229,7 +2268,7 @@ export function costOf(
         if (S.destroyedLastRound?.[side]) c = 0;
         break;
       case 'perDiscardUnit':
-        c -= P.discard.filter((x) => CARDS[x.key]?.type === 'unit').length;
+        c -= P.discard.filter((x) => activeCards(S)[x.key]?.type === 'unit').length;
         break;
       case 'perPlayedThisRound':
         c -= S.playedThisRound?.[side] ?? 0;
@@ -2255,7 +2294,7 @@ export function costOf(
         if (P.hp <= 10) c -= d.selfCostMod.amount ?? 3;
         break;
       case 'perDiscardTrick':
-        c -= P.discard.filter((x) => CARDS[x.key]?.type === 'trick').length;
+        c -= P.discard.filter((x) => activeCards(S)[x.key]?.type === 'trick').length;
         break;
       case 'perLostBaseHp':
         c -= Math.max(0, RULES.BASE_HP - P.hp);
@@ -2307,12 +2346,12 @@ export function costOf(
   const allAuras: { aura: NonNullable<typeof d.costAura>; ownerSide: Side }[] = [];
   for (const s of ['B', 'P'] as Side[]) {
     for (const { u } of unitsOf(S, s)) {
-      const a = unitDef(u)?.costAura;
+      const a = unitDef(u, S)?.costAura;
       if (a) allAuras.push({ aura: a, ownerSide: s });
     }
     for (const sig of S.players[s].sigils) {
       if (!sig) continue;
-      const a = CARDS[sig.key]?.costAura;
+      const a = activeCards(S)[sig.key]?.costAura;
       if (a) allAuras.push({ aura: a, ownerSide: s });
     }
   }
@@ -2358,16 +2397,16 @@ function spendSigilCharge(S: GameState, side: Side, slotIdx: number) {
     }
     emit(S, { k: 'sigilDestroy', side, slot: slotIdx, key: s.key });
     emitBoardDelta(S, beforeSigSnap, beforeSigEvId, false);
-    log(S, `${CARDS[s.key].name} runs out of charges.`);
-    if (CARDS[s.key]?.death) {
+    log(S, `${activeCards(S)[s.key].name} runs out of charges.`);
+    if (activeCards(S)[s.key]?.death) {
       pushSeq(S, [
         {
-          ...CARDS[s.key].death!,
+          ...activeCards(S)[s.key].death!,
           side,
           uid: s.uid,
           markedUid: s.markedUid,
           storedUnit: s.storedUnit,
-          src: CARDS[s.key].name,
+          src: activeCards(S)[s.key].name,
           sourceCardKey: s.key,
           sourceType: 'sigil',
           traceHook: 'finale',
@@ -2383,7 +2422,7 @@ function completeQuestSigil(S: GameState, side: Side, slotIdx: number, rewardTas
   if (!s) return;
   P.discard.push({ uid: s.uid, key: s.key });
   P.sigils[slotIdx] = null;
-  log(S, `${CARDS[s.key].name} Quest complete!`);
+  log(S, `${activeCards(S)[s.key].name} Quest complete!`);
   if (rewardTasks.length) pushSeq(S, rewardTasks);
 }
 
@@ -2457,7 +2496,7 @@ function recordQuestOnCardPlay(
           completed,
         });
         if (completed) {
-          completeQuestSigil(S, 'B', sIdx, [{ t: 'token', spec: 'bird_4_5', side: 'B', src: CARDS[s.key].name }]);
+          completeQuestSigil(S, 'B', sIdx, [{ t: 'token', spec: 'bird_4_5', side: 'B', src: activeCards(S)[s.key].name }]);
         }
       } else if (s.key === 'the_cellar_of_dynamite' && spentCost >= 1 && spentCost <= 9) {
         const bit = 1 << (spentCost - 1);
@@ -2546,17 +2585,17 @@ function applyLifestealBase(
 ) {
   if (dmg <= 0) return;
   const att = uid != null ? S.players[side].lanes.find((x) => x && x.uid === uid) : undefined;
-  const hasLs = (att ? hasLifesteal(att) : false) || !!opts?.sourceLifesteal;
+  const hasLs = (att ? hasLifesteal(att, S) : false) || !!opts?.sourceLifesteal;
   if (!hasLs) return;
-  healBaseCapped(S, side, dmg, att ? NAME(att) : opts?.sourceName || 'Lifesteal');
+  healBaseCapped(S, side, dmg, att ? NAME(att, S) : opts?.sourceName || 'Lifesteal');
 }
 
 function isUnitTrickImmune(S: GameState, targetSide: Side, u: UnitInstance, casterSide: Side, fromTrick?: boolean): boolean {
-  return !!(fromTrick && targetSide !== casterSide && unitDef(u)?.trickImmune);
+  return !!(fromTrick && targetSide !== casterSide && unitDef(u, S)?.trickImmune);
 }
 
 function isBaseTrickImmune(S: GameState, targetSide: Side, casterSide: Side, fromTrick?: boolean): boolean {
-  return !!(fromTrick && targetSide !== casterSide && unitsOf(S, targetSide).some((x) => unitDef(x.u)?.baseTrickImmune));
+  return !!(fromTrick && targetSide !== casterSide && unitsOf(S, targetSide).some((x) => unitDef(x.u, S)?.baseTrickImmune));
 }
 
 function damageUnit(
@@ -2586,41 +2625,41 @@ function damageUnit(
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
-  const ud = unitDef(u);
+  const ud = unitDef(u, S);
   if (opts?.fromEnemyTrick && ud?.trickImmune) {
-    log(S, `${NAME(u)} is unaffected by enemy tricks.`);
+    log(S, `${NAME(u, S)} is unaffected by enemy tricks.`);
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
   if (side === 'P' && hasSigil(S, 'P', 'super_glue')) {
-    log(S, `${NAME(u)} cannot take damage (Super glue).`);
+    log(S, `${NAME(u, S)} cannot take damage (Super glue).`);
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
   if (u.dmgImmuneRound === S.round) {
-    log(S, `${NAME(u)} cannot take damage this round.`);
+    log(S, `${NAME(u, S)} cannot take damage this round.`);
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
   if (ud?.dmgImmuneOddRound && S.round % 2 === 1) {
-    log(S, `${NAME(u)} cannot take damage on odd-numbered rounds.`);
+    log(S, `${NAME(u, S)} cannot take damage on odd-numbered rounds.`);
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
   if (u.protectedByUid && S.players[side].lanes.some((a) => a && a.uid === u.protectedByUid)) {
-    log(S, `${NAME(u)} cannot take damage while its protector is alive.`);
+    log(S, `${NAME(u, S)} cannot take damage while its protector is alive.`);
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
   if ((ud?.combatOnlyDmg || u.combatOnlyDmg) && !opts?.isCombat) {
-    log(S, `${NAME(u)} can only take damage from attacks.`);
+    log(S, `${NAME(u, S)} can only take damage from attacks.`);
     emitZeroHit();
     return { dealt: 0, excess: 0, killed: false };
   }
   // Pipeline Stage 2: Bubble pops and negates damage to 0 BEFORE Shielded/modifiers and suppresses all damage triggers
   if (hasBubble(u)) {
     u.bubble = false;
-    log(S, `${NAME(u)}'s Bubble pops and negates ${amount} damage${srcLabel ? ' from ' + srcLabel : ''}!`);
+    log(S, `${NAME(u, S)}'s Bubble pops and negates ${amount} damage${srcLabel ? ' from ' + srcLabel : ''}!`);
     emitZeroHit({ bubblePop: true });
     return { dealt: 0, excess: 0, killed: false };
   }
@@ -2634,7 +2673,7 @@ function damageUnit(
   if (cap != null && dmg > cap) dmg = cap;
   if ((ud?.ignoreFirstDmg || u.ignoreFirstDmg) && !u.ignoreFirstDmgUsed && dmg > 0) {
     u.ignoreFirstDmgUsed = true;
-    log(S, `${NAME(u)} ignores the damage!`);
+    log(S, `${NAME(u, S)} ignores the damage!`);
     dmg = 0;
   }
   const before = Math.max(effHp(S, side, u), 0);
@@ -2650,10 +2689,10 @@ function damageUnit(
   // Super Bomb: when a different bird takes lethal damage, this takes that damage instead
   if (!opts?.noRedirect && dmg >= before && dmg > 0) {
     const savior = unitsOf(S, side)
-      .filter((x) => x.u.uid !== u.uid && unitDef(x.u)?.redirectAllyLethal)
+      .filter((x) => x.u.uid !== u.uid && unitDef(x.u, S)?.redirectAllyLethal)
       .sort((a, b) => a.lane - b.lane || enterOrder(a.u) - enterOrder(b.u))[0];
     if (savior) {
-      log(S, `${NAME(savior.u)} intercepts lethal damage meant for ${NAME(u)}!`);
+      log(S, `${NAME(savior.u, S)} intercepts lethal damage meant for ${NAME(u, S)}!`);
       return damageUnit(S, side, savior.lane, amount, srcLabel, { ...opts, noRedirect: true });
     }
   }
@@ -2662,7 +2701,7 @@ function damageUnit(
   u.hp -= dmg;
   const excess = Math.max(0, dmg - before);
   const survived = effHp(S, side, u) > 0;
-  log(S, `${NAME(u)} (${SIDE_WORD[side]}, lane ${lane}) takes ${dmg}${srcLabel ? ' from ' + srcLabel : ''}.`);
+  log(S, `${NAME(u, S)} (${SIDE_WORD[side]}, lane ${lane}) takes ${dmg}${srcLabel ? ' from ' + srcLabel : ''}.`);
   emit(S, {
     k: 'hit',
     side,
@@ -2681,10 +2720,10 @@ function damageUnit(
     const reactTasks: Task[] = [];
     // Black ninja: after taking damage 3 times, destroy it
     if (ud.destroyAfterHits && u.damageCount >= ud.destroyAfterHits && survived) {
-      reactTasks.push({ t: 'destroyTarget', scope: 'self', side, lane, uid: u.uid, src: NAME(u) });
+      reactTasks.push({ t: 'destroyTarget', scope: 'self', side, lane, uid: u.uid, src: NAME(u, S) });
     }
     if (ud.onTakeDamage) {
-      const task: Task = { ...ud.onTakeDamage, side, lane, uid: u.uid, src: NAME(u) };
+      const task: Task = { ...ud.onTakeDamage, side, lane, uid: u.uid, src: NAME(u, S) };
       if (!survived && task.t === 'bonusAttack' && canUnitAttack(S, side, u)) {
         const plan = makeAttack(S, side, lane, u, S.players[other(side)].lanes[lane - 1]);
         plan.sourceLifesteal = !!u.lifesteal;
@@ -2693,7 +2732,7 @@ function damageUnit(
       reactTasks.push(task);
     }
     if (survived && ud.onTakeDamageSurvive) {
-      reactTasks.push({ ...ud.onTakeDamageSurvive, side, lane, uid: u.uid, src: NAME(u) });
+      reactTasks.push({ ...ud.onTakeDamageSurvive, side, lane, uid: u.uid, src: NAME(u, S) });
     }
     // Board-wide ally damage listeners (Berserker, Luiz)
     reactTasks.push(
@@ -2741,9 +2780,9 @@ function damageUnit(
       const att = S.players[opts.attackerSide].lanes.find((x) => x && x.uid === opts.attackerUid);
       if (att) {
         const attLane = S.players[opts.attackerSide].lanes.findIndex((x) => x && x.uid === att.uid) + 1;
-        const ad = unitDef(att);
+        const ad = unitDef(att, S);
         if (ad.onDealDamage) {
-          reactTasks.push({ ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att) });
+          reactTasks.push({ ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S) });
         }
         if (opts.attackerSide !== side && ad.onDamageEnemyUnit) {
           reactTasks.push({
@@ -2751,7 +2790,7 @@ function damageUnit(
             side: opts.attackerSide,
             lane: attLane,
             uid: att.uid,
-            src: NAME(att),
+            src: NAME(att, S),
             targetSide: side,
             targetLane: lane,
             targetUid: u.uid,
@@ -2764,7 +2803,7 @@ function damageUnit(
             side: opts.attackerSide,
             lane: attLane,
             uid: att.uid,
-            src: NAME(att),
+            src: NAME(att, S),
           });
         }
         // Terence as Heatwave: when this destroys a pig and survives, bonus attack
@@ -2774,7 +2813,7 @@ function damageUnit(
             side: opts.attackerSide,
             lane: attLane,
             uid: att.uid,
-            src: NAME(att),
+            src: NAME(att, S),
           });
         }
       }
@@ -2809,10 +2848,10 @@ function collectOnAttackBaseTasks(S: GameState, side: Side, opts?: DamageOpts): 
   if (!opts?.isAttack || !opts.attackerSide || opts.attackerUid == null || S.players[side].hp <= 0) return [];
   const att = S.players[opts.attackerSide].lanes.find((x) => x && x.uid === opts.attackerUid);
   if (!att) return [];
-  const ad = unitDef(att);
+  const ad = unitDef(att, S);
   if (!ad?.onAttackBase) return [];
   const attLane = S.players[opts.attackerSide].lanes.findIndex((x) => x && x.uid === att.uid) + 1;
-  return [{ ...ad.onAttackBase, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att) }];
+  return [{ ...ad.onAttackBase, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S) }];
 }
 
 function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string, opts?: DamageOpts): { dealt: number } {
@@ -2829,7 +2868,7 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
     emitZeroBaseHit();
     return { dealt: 0 };
   }
-  if (opts?.fromEnemyTrick && unitsOf(S, side).some((x) => unitDef(x.u)?.baseTrickImmune)) {
+  if (opts?.fromEnemyTrick && unitsOf(S, side).some((x) => unitDef(x.u, S)?.baseTrickImmune)) {
     log(S, `${BASE_WORD[side]} is unaffected by enemy tricks.`);
     emitZeroBaseHit();
     return { dealt: 0 };
@@ -2854,10 +2893,10 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
   // Knight: when the Nest takes damage, this takes that damage instead
   if (!opts?.noRedirect) {
     const protector = unitsOf(S, side)
-      .filter((x) => unitDef(x.u)?.redirectOwnBaseDmg)
+      .filter((x) => unitDef(x.u, S)?.redirectOwnBaseDmg)
       .sort((a, b) => a.lane - b.lane || enterOrder(a.u) - enterOrder(b.u))[0];
     if (protector) {
-      log(S, `${NAME(protector.u)} takes ${amount} damage instead of the ${BASE_WORD[side]}!`);
+      log(S, `${NAME(protector.u, S)} takes ${amount} damage instead of the ${BASE_WORD[side]}!`);
       const res = damageUnit(S, side, protector.lane, amount, srcLabel, { ...opts, noRedirect: true, piercing: false });
       return { dealt: res.dealt };
     }
@@ -2886,7 +2925,7 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
   let dmg = amount;
   // Jewel: when the Castle takes damage, it takes 1 extra damage
   for (const { u } of unitsOf(S, other(side))) {
-    const extra = unitDef(u)?.baseDmgExtra;
+    const extra = unitDef(u, S)?.baseDmgExtra;
     if (extra && dmg > 0) dmg += extra;
   }
   const wasBaseShielded =
@@ -2900,7 +2939,7 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
   }
   // Base damage cap (e.g., Professor pig: Castle can't take more than 1 damage at a time)
   for (const { u } of unitsOf(S, side)) {
-    const bcap = unitDef(u)?.baseDmgCap;
+    const bcap = unitDef(u, S)?.baseDmgCap;
     if (bcap != null && dmg > bcap) dmg = bcap;
   }
   const P = S.players[side];
@@ -2953,9 +2992,9 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
         const att = S.players[opts.attackerSide].lanes.find((x) => x && x.uid === opts.attackerUid);
         if (att) {
           const attLane = S.players[opts.attackerSide].lanes.findIndex((x) => x && x.uid === att.uid) + 1;
-          const ad = unitDef(att);
+          const ad = unitDef(att, S);
           if (ad.onDealDamage) {
-            reactTasks.push({ ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att) });
+            reactTasks.push({ ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S) });
           }
         }
       }
@@ -3025,7 +3064,7 @@ function collectBoardTriggerEntries(
   for (const side of sides) {
     S.players[side].lanes.forEach((u, i) => {
       if (!u || u.uid === opts.excludeUid) return;
-      const spec = unitDef(u)[hook];
+      const spec = unitDef(u, S)[hook];
       if (spec) {
         out.push({
           kind: 'unit',
@@ -3036,7 +3075,7 @@ function collectBoardTriggerEntries(
             side,
             lane: i + 1,
             uid: u.uid,
-            src: NAME(u),
+            src: NAME(u, S),
             sourceCardKey: u.copiedKey || u.key,
             sourceType: 'unit',
             ...(hook === 'sor' ? { traceHook: 'rally' as const } : hook === 'beforeCombat' ? { traceHook: 'beforeCombat' as const } : {}),
@@ -3047,7 +3086,7 @@ function collectBoardTriggerEntries(
     });
     S.players[side].sigils.forEach((s) => {
       if (!s || s.uid === opts.excludeUid) return;
-      const spec = CARDS[s.key][hook];
+      const spec = activeCards(S)[s.key][hook];
       if (spec) {
         out.push({
           kind: 'sigil',
@@ -3057,7 +3096,7 @@ function collectBoardTriggerEntries(
             ...spec,
             side,
             uid: s.uid,
-            src: CARDS[s.key].name,
+            src: activeCards(S)[s.key].name,
             sourceCardKey: s.key,
             sourceType: 'sigil',
             ...(hook === 'sor' ? { traceHook: 'rally' as const } : hook === 'beforeCombat' ? { traceHook: 'beforeCombat' as const } : {}),
@@ -3084,8 +3123,16 @@ function collectBoardTriggers(
 function applyStunToUnit(S: GameState, side: Side, lane: number, stunNextRound = false, srcLabel?: string): boolean {
   const u = S.players[side].lanes[lane - 1];
   if (!u) return false;
-  u.stunRound = stunNextRound ? S.round + 1 : S.round;
-  log(S, `${NAME(u)} (${SIDE_WORD[side]}, lane ${lane}) is stunned${stunNextRound ? ' next round' : ''}${srcLabel ? ` by ${srcLabel}` : ''}.`);
+  const baseRound = stunNextRound ? S.round + 1 : S.round;
+  u.stunRound = baseRound;
+  const doubled = unitsOf(S, other(side)).some((x) => unitDef(x.u, S)?.doubleStunDuration);
+  if (doubled) {
+    u.stunUntilRound = Math.max(u.stunUntilRound ?? 0, baseRound + 1);
+  }
+  log(
+    S,
+    `${NAME(u, S)} (${SIDE_WORD[side]}, lane ${lane}) is stunned${doubled ? ' for 2 rounds' : stunNextRound ? ' next round' : ''}${srcLabel ? ` by ${srcLabel}` : ''}.`
+  );
   emit(S, { k: 'stun', side, lane, key: u.key, uid: u.uid });
   // Trigger onStunEnemy on opposing side (e.g., Frost savage)
   const stunListeners = collectBoardTriggers(S, 'onStunEnemy', {
@@ -3106,7 +3153,7 @@ function destroyUnitsBatch(
   const dying: { side: Side; lane: number; u: UnitInstance; seq: number; snapAtk: number; snapLifesteal: boolean }[] = [];
   for (const { side, lane } of targets) {
     const u = S.players[side].lanes[lane - 1];
-    if (u) dying.push({ side, lane, u, seq: enterOrder(u), snapAtk: effAtk(S, side, u), snapLifesteal: hasLifesteal(u) });
+    if (u) dying.push({ side, lane, u, seq: enterOrder(u), snapAtk: effAtk(S, side, u), snapLifesteal: hasLifesteal(u, S) });
   }
   if (!dying.length) return;
   // Advanced Rules B.2: birds/pigs trigger in combat lane order (1..4 or 4..1 if reversed); same-lane tie goes to whichever entered first
@@ -3123,13 +3170,13 @@ function destroyUnitsBatch(
     const P = S.players[side];
     const origOwner: Side = u.stolenFrom ?? side;
     const origP = S.players[origOwner];
-    const d = unitDef(u);
+    const d = unitDef(u, S);
     // Striped bird ("Finale: recall this instead"): intercept before discard if original owner's hand has room
     if (!opts.noFinale && d.death?.t === 'recallSelfInstead' && !u.token && origP.hand.length < RULES.MAX_HAND) {
       P.lanes[lane - 1] = null;
       const origKey = originalCardKey(u);
       origP.hand.push({ ...toOriginalCard(u), noPlayRound: S.round });
-      log(S, `${NAME(u)} returns to ${origP.name}'s hand instead of being destroyed.`);
+      log(S, `${NAME(u, S)} returns to ${origP.name}'s hand instead of being destroyed.`);
       emit(S, { k: 'recall', side, lane, key: origKey, uid: u.uid, origOwner });
       continue;
     }
@@ -3138,7 +3185,7 @@ function destroyUnitsBatch(
       P.lanes[lane - 1] = null;
       const origKey = originalCardKey(u);
       origP.deck.unshift(toOriginalCard(u));
-      log(S, `${NAME(u)} goes to the bottom of ${origP.name}'s deck instead of being destroyed.`);
+      log(S, `${NAME(u, S)} goes to the bottom of ${origP.name}'s deck instead of being destroyed.`);
       emit(S, { k: 'recall', side, lane, key: origKey, uid: u.uid, origOwner, vanished: true });
       continue;
     }
@@ -3154,7 +3201,7 @@ function destroyUnitsBatch(
     if (!S.destroyedRound) S.destroyedRound = { B: 0, P: 0 };
     S.destroyedRound[side] = S.round;
     actuallyDestroyed.push({ side, lane, u });
-    log(S, `${NAME(u)} (${SIDE_WORD[side]}, lane ${lane}) is destroyed.`);
+    log(S, `${NAME(u, S)} (${SIDE_WORD[side]}, lane ${lane}) is destroyed.`);
     emit(S, { k: 'destroy', side, lane, key: originalCardKey(u), ...(opts.byEffect ? { byEffect: true } : {}) });
     if (!opts.noFinale) {
       if (d.death && d.death.t !== 'recallSelfInstead' && d.death.t !== 'bottomDeckInstead') {
@@ -3175,7 +3222,7 @@ function destroyUnitsBatch(
               token: u.token,
               overrideAtk: nextAtk,
               overrideHp: nextHp,
-              src: NAME(u),
+              src: NAME(u, S),
               traceHook: 'finale',
             });
           }
@@ -3185,7 +3232,7 @@ function destroyUnitsBatch(
             side,
             lane,
             uid: u.uid,
-            src: NAME(u),
+            src: NAME(u, S),
             sourceCardKey: u.copiedKey || u.key,
             sourceType: 'unit',
             selfAtk: snapAtk,
@@ -3194,6 +3241,7 @@ function destroyUnitsBatch(
             ...(u.storedCard
               ? { key: u.storedCard.key, targetUid: u.storedCard.uid, targetSide: u.storedCard.ownerSide }
               : {}),
+            ...(u.linkedHandCardUid != null ? { linkedHandCardUid: u.linkedHandCardUid } : {}),
           });
           if (deferDiscardAfterFinale) {
             unitTasks.push({
@@ -3254,7 +3302,7 @@ function destroyUnitsBatch(
     if (sSide === 'P' && s.key === 'graveyard') {
       for (const { side, lane, u } of actuallyDestroyed) {
         if (side === 'P' && !u.token) {
-          sigilTasks.push({ t: 'token', spec: 'pig_2_1', side, lane, here: true, src: CARDS[s.key].name });
+          sigilTasks.push({ t: 'token', spec: 'pig_2_1', side, lane, here: true, src: activeCards(S)[s.key].name });
         }
       }
     }
@@ -3278,8 +3326,8 @@ function destroyUnitsBatch(
         if (completed && slotIdx >= 0) {
           S.players.B.discard.push({ uid: s.uid, key: s.key });
           S.players.B.sigils[slotIdx] = null;
-          log(S, `${CARDS[s.key].name} Quest complete!`);
-          sigilTasks.push({ t: 'token', spec: 'bird_6_5', side: 'B', src: CARDS[s.key].name });
+          log(S, `${activeCards(S)[s.key].name} Quest complete!`);
+          sigilTasks.push({ t: 'token', spec: 'bird_6_5', side: 'B', src: activeCards(S)[s.key].name });
         }
       }
     }
@@ -3331,7 +3379,7 @@ export function moveUnit(S: GameState, side: Side, fromLane: number, toLane: num
   P.lanes[fromLane - 1] = null;
   emit(S, { k: 'unitMove', uid: u.uid, key: u.key, fromSide: side, fromLane, side, lane: toLane });
   emitBoardDelta(S, beforeSnap, beforeEvId, false);
-  log(S, `${NAME(u)} moves from lane ${fromLane} to lane ${toLane}.`);
+  log(S, `${NAME(u, S)} moves from lane ${fromLane} to lane ${toLane}.`);
   const moveListeners = collectBoardTriggers(S, 'onAllyMove', {
     onlySide: side,
     targetSide: side,
@@ -3359,7 +3407,7 @@ export function putUnit(
     const created = mkUnit(S, key, opts);
     created.playedRound = S.round;
     if (opts.overrideAtk != null) {
-      setBaseAtkReset(created, opts.overrideAtk, opts.overrideAtk > 0 || CARDS[key]?.atk != null);
+      setBaseAtkReset(created, opts.overrideAtk, opts.overrideAtk > 0 || activeCards(S)[key]?.atk != null);
     }
     if (opts.overrideHp != null) created.hp = opts.overrideHp;
     if (opts.halfBaseAtk != null) created.halfBaseAtk = opts.halfBaseAtk;
@@ -3369,7 +3417,7 @@ export function putUnit(
     return created;
   });
   emitBoardDelta(S, beforeSnap, beforeEvId, false);
-  log(S, `${NAME(unit)} is put into lane ${lane}.`);
+  log(S, `${NAME(unit, S)} is put into lane ${lane}.`);
   return unit;
 }
 
@@ -3400,7 +3448,7 @@ export function summonUnit(
   if (lane < 1 || lane > RULES.LANES) return null;
   const P = S.players[side];
   if (P.lanes[lane - 1]) return null;
-  const d = CARDS[key];
+  const d = activeCards(S)[key];
   const unit = mkUnit(S, key, { uid: opts.uid, token: opts.token, madeBy: opts.madeBy });
   unit.playedRound = S.round;
   const onPlayEntries = collectUnitOnPlayTriggerEntries(S, side, unit.uid, lane, unit.key, false);
@@ -3408,7 +3456,7 @@ export function summonUnit(
     if (opts.exactFrom.origKey) unit.origKey = opts.exactFrom.origKey;
     if (opts.exactFrom.copiedKey) unit.copiedKey = opts.exactFrom.copiedKey;
     const copiedHasAtk = Boolean(
-      opts.exactFrom.hasAtk ?? (opts.exactFrom.atk > 0 || CARDS[opts.exactFrom.key]?.atk != null)
+      opts.exactFrom.hasAtk ?? (opts.exactFrom.atk > 0 || activeCards(S)[opts.exactFrom.key]?.atk != null)
     );
     if (opts.exactFrom.atkMods) {
       unit.baseAtk = opts.exactFrom.baseAtk ?? opts.exactFrom.atk;
@@ -3452,7 +3500,7 @@ export function summonUnit(
   emitUnitEnter(S, side, lane, unit, !!opts.token);
   const queuedNextBuffs = consumeQueuedNextUnitBuffs(S, side);
   emitBoardDelta(S, beforeSummonSnap, beforeSummonEvId, false);
-  log(S, `${NAME(unit)} is summoned into lane ${lane}.`);
+  log(S, `${NAME(unit, S)} is summoned into lane ${lane}.`);
   const priorPlayedFromHand = S.playedFromHandThisRound?.[side] ?? 0;
   if (!opts.token) {
     if (!S.playedThisRound) S.playedThisRound = { B: 0, P: 0 };
@@ -3506,7 +3554,7 @@ function collectCloudCityTriggerEntries(
         targetSide: 'B',
         targetLane: lane,
         targetUid: unitUid,
-        src: CARDS.cloud_city.name,
+        src: activeCards(S).cloud_city.name,
         sourceCardKey: 'cloud_city',
         sourceType: 'sigil',
       },
@@ -3582,7 +3630,7 @@ function applyQueuedNextUnitBuffsList(
         temporary: !!b.roundOnly,
       });
     }
-    log(S, `${b.src} gives ${NAME(unit)} ${formatStatEffect(b.atk, b.hp)}.`);
+    log(S, `${b.src} gives ${NAME(unit, S)} ${formatStatEffect(b.atk, b.hp)}.`);
   }
 }
 
@@ -3613,7 +3661,7 @@ export function putSigil(S: GameState, side: Side, slot: number, key: string, op
   if (slot < 0 || slot >= RULES.SIGIL_SLOTS) return null;
   const P = S.players[side];
   if (P.sigils[slot]) return null;
-  const d = CARDS[key];
+  const d = activeCards(S)[key];
   const sigilType: SigilType = d.sigilType || 'countdown';
   const initialCd: number | '∞' = sigilType === 'charge' ? (d.charges ?? 1) : (d.countdown ?? 1);
   S.seq = (S.seq || 0) + 1;
@@ -3642,7 +3690,7 @@ function recallUnit(
   const origP = S.players[origOwner];
   P.lanes[lane - 1] = null;
   if (u.token) {
-    log(S, `${NAME(u)} vanishes when recalled.`);
+    log(S, `${NAME(u, S)} vanishes when recalled.`);
     emit(S, { k: 'recall', side, lane, key: u.key, uid: u.uid, origOwner, vanished: true });
     emitBoardDelta(S, beforeRecallSnap, beforeRecallEvId, false);
     return 'discarded';
@@ -3650,7 +3698,7 @@ function recallUnit(
   const origKey = originalCardKey(u);
   if (origP.hand.length >= RULES.MAX_HAND) {
     pushDiscard(origP, u);
-    log(S, `${NAME(u)} cannot return to ${origP.name}'s full hand and is discarded.`);
+    log(S, `${NAME(u, S)} cannot return to ${origP.name}'s full hand and is discarded.`);
     emit(S, { k: 'recall', side, lane, key: origKey, uid: u.uid, origOwner, vanished: true });
     emitBoardDelta(S, beforeRecallSnap, beforeRecallEvId, false);
     return 'discarded';
@@ -3662,7 +3710,7 @@ function recallUnit(
     ...(opts.setCost != null ? { setCost: opts.setCost } : {}),
   };
   origP.hand.push(card);
-  log(S, `${NAME(u)} returns to ${origP.name}'s hand.`);
+  log(S, `${NAME(u, S)} returns to ${origP.name}'s hand.`);
   emit(S, { k: 'recall', side, lane, key: origKey, uid: u.uid, origOwner });
   emitBoardDelta(S, beforeRecallSnap, beforeRecallEvId, false);
   return 'recalled';
@@ -3718,13 +3766,14 @@ interface PlannedAttack {
   doubleAttack: boolean;
   attackLowestHpEnemy: boolean;
   sourceLifesteal?: boolean;
+  darkShamanStealMaxHp?: number;
 }
 
 function canUnitAttack(S: GameState, side: Side, u: UnitInstance): boolean {
   if (isStunned(S, u)) return false;
   if (effAtk(S, side, u) <= 0) return false;
   if (side === 'P' && hasSigil(S, 'B', 'blizzard')) return false;
-  const d = unitDef(u);
+  const d = unitDef(u, S);
   if (d.cantAttackMinHp != null && effHp(S, side, u) >= d.cantAttackMinHp) return false;
   if (d.cantAttackAlone && unitsOf(S, side).length <= 1) return false;
   return true;
@@ -3735,7 +3784,7 @@ function checkGuardianIntercept(S: GameState, attackerSide: Side, attackLane: nu
   const defSide = other(attackerSide);
   if (!canEnterSpecificLane(S, defSide, attackLane)) return;
   const guardians = unitsOf(S, defSide).filter(
-    ({ u, lane }) => lane !== attackLane && unitDef(u)?.onEnemyBeforeAttack?.t === 'guardianIntercept'
+    ({ u, lane }) => lane !== attackLane && unitDef(u, S)?.onEnemyBeforeAttack?.t === 'guardianIntercept'
   );
   if (!guardians.length) return;
   guardians.sort((a, b) => a.lane - b.lane || enterOrder(a.u) - enterOrder(b.u));
@@ -3744,13 +3793,13 @@ function checkGuardianIntercept(S: GameState, attackerSide: Side, attackLane: nu
 }
 
 function makeAttack(S: GameState, side: Side, lane: number, u: UnitInstance, enemy: UnitInstance | null): PlannedAttack {
-  const d = unitDef(u);
+  const d = unitDef(u, S);
   const noMulti = !!u.cantMultiTarget;
   return {
     side,
     lane,
     uid: u.uid,
-    name: NAME(u),
+    name: NAME(u, S),
     amount: effAtk(S, side, u),
     hitUnit: !!enemy,
     pierce: isPiercing(S, side, lane, u),
@@ -3764,6 +3813,7 @@ function makeAttack(S: GameState, side: Side, lane: number, u: UnitInstance, ene
     attackAllLanes: !!d.attackAllLanes && !noMulti,
     doubleAttack: !!d.doubleAttack,
     attackLowestHpEnemy: !!d.attackLowestHpEnemy,
+    ...(d.darkShamanStealMaxHp != null ? { darkShamanStealMaxHp: d.darkShamanStealMaxHp } : {}),
   };
 }
 
@@ -3786,6 +3836,42 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
     const target = S.players[d].lanes[targetLane - 1];
     if (target) {
       attackedDefenders.push({ side: d, lane: targetLane, uid: target.uid });
+      // V4 Dark Shaman: when attacking a bird with <=3 Hp, make a pig with its Atk|Hp, then destroy that bird instead
+      if (a.darkShamanStealMaxHp != null && effHp(S, d, target) <= a.darkShamanStealMaxHp) {
+        const snapAtk = effAtk(S, d, target);
+        const snapHp = Math.max(1, effHp(S, d, target));
+        const open = legalLanes(S, a.side, TOKEN_SPECS.pig_1_1, snapAtk);
+        if (open.length <= 1) {
+          if (open.length === 1) {
+            withTraceSummonOrigin('token', () => {
+              summonUnit(S, a.side, open[0], TOKEN_SPECS.pig_1_1, {
+                token: true,
+                madeBy: a.name,
+                overrideAtk: snapAtk,
+                overrideHp: snapHp,
+                noDrain: true,
+              });
+            });
+          }
+          destroyUnit(S, d, targetLane);
+        } else {
+          pushSeq(S, [
+            {
+              t: 'darkShamanSteal',
+              side: a.side,
+              lane: a.lane,
+              uid: a.uid,
+              targetSide: d,
+              targetLane,
+              targetUid: target.uid,
+              overrideAtk: snapAtk,
+              overrideHp: snapHp,
+              src: a.name,
+            },
+          ]);
+        }
+        return;
+      }
       const isPiercingStrike = !!(usePierce && !a.cantDamageBase);
       const r = damageUnit(S, d, targetLane, a.amount, a.name + labelSuffix, {
         ...dmgOpts,
@@ -3807,11 +3893,11 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
 
   // Ultra fat pig: when adjacent birds attack, they attack this instead
   const adjRedirect = unitsOf(S, d)
-    .filter((x) => Math.abs(x.lane - a.lane) === 1 && unitDef(x.u)?.redirectAdjEnemyAttacks)
+    .filter((x) => Math.abs(x.lane - a.lane) === 1 && unitDef(x.u, S)?.redirectAdjEnemyAttacks)
     .sort((x, y) => x.lane - y.lane || enterOrder(x.u) - enterOrder(y.u))[0];
 
   if (adjRedirect) {
-    log(S, `${NAME(adjRedirect.u)} redirects ${a.name}'s attack!`);
+    log(S, `${NAME(adjRedirect.u, S)} redirects ${a.name}'s attack!`);
     strikeLane(adjRedirect.lane, '');
   } else if (a.attackLowestHpEnemy) {
     // Shaman: attacks the lowest Hp enemy (units + enemy base)
@@ -3877,7 +3963,7 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
   const attUnit = S.players[a.side].lanes.find((x) => x && x.uid === a.uid);
   const attLane = attUnit ? S.players[a.side].lanes.findIndex((x) => x && x.uid === attUnit.uid) + 1 : a.lane;
   if (attUnit) {
-    const ad = unitDef(attUnit);
+    const ad = unitDef(attUnit, S);
     if (ad.onAttack) {
       triggerTasks.push({ ...ad.onAttack, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name });
     }
@@ -3898,9 +3984,9 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
     seenDef.add(def.uid);
     const defUnit = S.players[def.side].lanes[def.lane - 1];
     if (defUnit && defUnit.uid === def.uid) {
-      const dd = unitDef(defUnit);
+      const dd = unitDef(defUnit, S);
       if (dd.onAfterAttacked) {
-        triggerTasks.push({ ...dd.onAfterAttacked, side: def.side, lane: def.lane, uid: def.uid, src: NAME(defUnit) });
+        triggerTasks.push({ ...dd.onAfterAttacked, side: def.side, lane: def.lane, uid: def.uid, src: NAME(defUnit, S) });
       }
       // Darth Moar: when a pig attacks a bird, destroy that bird
       triggerTasks.push(
@@ -3951,13 +4037,22 @@ function unitOption(S: GameState, side: Side, lane: number, wardCostLabel?: stri
     kind: 'unit',
     side,
     lane,
-    label: `${NAME(u)} (${SIDE_WORD[side]}, lane ${lane})${wardCostLabel ? ` [${wardCostLabel}]` : ''}`,
+    label: `${NAME(u, S)} (${SIDE_WORD[side]}, lane ${lane})${wardCostLabel ? ` [${wardCostLabel}]` : ''}`,
     ...(wardCostLabel ? { wardCostLabel } : {}),
   };
 }
 
 function isWardActiveForTask(t: Task): boolean {
   return !!(t.fromTrick || t.isPurplePlay);
+}
+
+function getEffectiveBaseWard(S: GameState, side: Side): WardSpec | null {
+  if (S.players[side].baseWard) return S.players[side].baseWard!;
+  for (const { u } of unitsOf(S, side)) {
+    const bw = unitDef(u, S)?.baseWard;
+    if (bw) return bw;
+  }
+  return null;
 }
 
 function getTargetWard(S: GameState, casterSide: Side, targetKey: string): { ward: WardSpec; targetUid: number } | null {
@@ -3968,13 +4063,13 @@ function getTargetWard(S: GameState, casterSide: Side, targetKey: string): { war
     if (ts === casterSide) return null;
     const u = S.players[ts].lanes[tl - 1];
     if (!u) return null;
-    const w = getUnitWard(u);
+    const w = getUnitWard(u, S);
     return w ? { ward: w, targetUid: u.uid } : null;
   }
   if (parts[0] === 'b') {
     const ts = parts[1] as Side;
     if (ts === casterSide) return null;
-    const w = S.players[ts].baseWard ?? null;
+    const w = getEffectiveBaseWard(S, ts);
     return w ? { ward: w, targetUid: ts === 'B' ? -1 : -2 } : null;
   }
   return null;
@@ -4413,7 +4508,7 @@ function resolveBroadcastUnits(
 
 function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInstance, t: Task, srcName: string) {
   if (t.side && isUnitTrickImmune(S, side, u, t.side, t.fromTrick)) {
-    log(S, `${NAME(u)} is unaffected by enemy tricks.`);
+    log(S, `${NAME(u, S)} is unaffected by enemy tricks.`);
     return;
   }
   const tracePrevAtk = activeTraceListener ? effAtk(S, side, u) : 0;
@@ -4429,7 +4524,7 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
   let deltaHp = t.hp ?? 0;
 
   if (t.multiTargetPenaltyAtk != null) {
-    const ud = unitDef(u);
+    const ud = unitDef(u, S);
     const isMulti =
       isPiercing(S, side, lane, u) ||
       (!u.cantMultiTarget &&
@@ -4444,7 +4539,7 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
     if (isMulti) deltaAtk = t.multiTargetPenaltyAtk;
   }
   if (t.atkPerDiscardUnit) {
-    const cnt = S.players[side].discard.filter((c) => CARDS[c.key]?.type === 'unit').length;
+    const cnt = S.players[side].discard.filter((c) => activeCards(S)[c.key]?.type === 'unit').length;
     deltaAtk += cnt * t.atkPerDiscardUnit;
   }
   if (t.atkPerHandCard) {
@@ -4468,11 +4563,19 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
     deltaAtk = -t.dmgDealt;
   }
   if (t.clearHpCounters) {
-    const baseHp = CARDS[u.key].hp ?? 1;
+    const baseHp = activeCards(S)[u.key].hp ?? 1;
     u.hp = baseHp;
     u.tmpHp = 0;
     traceClearHp = true;
-    log(S, `${srcName} removes all Hp counters on ${NAME(u)} (now ${baseHp} Hp).`);
+    log(S, `${srcName} removes all Hp counters on ${NAME(u, S)} (now ${baseHp} Hp).`);
+  }
+  if (t.setToBaseHp) {
+    const baseHp = activeCards(S)[u.key].hp ?? 1;
+    const pb = passiveBonus(S, side, u);
+    u.hp = baseHp - pb.hp;
+    u.tmpHp = 0;
+    traceClearHp = true;
+    log(S, `${srcName} sets ${NAME(u, S)}'s Hp to its base Hp (${baseHp}).`);
   }
   if (t.swapStats) {
     const curAtk = effAtk(S, side, u);
@@ -4482,7 +4585,7 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
     u.hp = curAtk - pb.hp - (u.tmpHp || 0);
     pushUnitEffect(u, { source: srcName, text: 'Swapped Atk|Hp' });
     traceSwapStats = true;
-    log(S, `${srcName} swaps ${NAME(u)}'s Atk and Hp.`);
+    log(S, `${srcName} swaps ${NAME(u, S)}'s Atk and Hp.`);
   }
   if (t.setAtk != null) {
     applyAtkMod(S, side, u, { kind: 'set', amount: Math.max(0, t.setAtk) });
@@ -4502,7 +4605,7 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
           ? `Set Atk to ${t.setAtk}`
           : `Set Hp to ${t.setHp}`;
     pushUnitEffect(u, { source: srcName, text: txt });
-    log(S, `${srcName}: ${NAME(u)} ${txt.toLowerCase()}.`);
+    log(S, `${srcName}: ${NAME(u, S)} ${txt.toLowerCase()}.`);
   }
   if (t.minAtk != null) {
     const cur = effAtk(S, side, u);
@@ -4534,23 +4637,23 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
     }
     traceAtkDelta += deltaAtk;
     traceHpDelta += deltaHp;
-    log(S, `${NAME(u)} gets ${formatStatEffect(deltaAtk, deltaHp)}${t.temporary ? ' this round' : ''}.`);
+    log(S, `${NAME(u, S)} gets ${formatStatEffect(deltaAtk, deltaHp)}${t.temporary ? ' this round' : ''}.`);
   }
   if (t.nextRoundHp) {
     u.nextRoundHpBuff = (u.nextRoundHpBuff || 0) + t.nextRoundHp;
-    log(S, `${NAME(u)} will gain +${t.nextRoundHp} Hp next round.`);
+    log(S, `${NAME(u, S)} will gain +${t.nextRoundHp} Hp next round.`);
   }
   if (t.dmgImmuneThisRound) {
     u.dmgImmuneRound = S.round;
     traceTraitsAdded.push('Damage-immune');
-    log(S, `${NAME(u)} cannot take damage this round.`);
+    log(S, `${NAME(u, S)} cannot take damage this round.`);
   }
   if (t.cantMultiTarget) {
     u.cantMultiTarget = true;
     u.pierce = false;
     pushUnitEffect(u, { source: srcName, text: "This can't attack multiple targets" });
     traceTraitsAdded.push("Can't multi-target");
-    log(S, `${NAME(u)} gains "This can't attack multiple targets".`);
+    log(S, `${NAME(u, S)} gains "This can't attack multiple targets".`);
   }
   if (t.cantDamageBase) {
     u.cantDamageBase = true;
@@ -4566,12 +4669,12 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
           u.bubble = true;
           pushUnitEffect(u, { source: srcName, text: 'Bubble' });
           traceTraitsAdded.push('Bubble');
-          log(S, `${NAME(u)} gains Bubble.`);
+          log(S, `${NAME(u, S)} gains Bubble.`);
         }
         continue;
       }
       if (tr === 'lifesteal') {
-        if (!hasLifesteal(u)) {
+        if (!hasLifesteal(u, S)) {
           if (t.temporary) {
             if (!targetArr.includes('lifesteal')) targetArr.push('lifesteal');
           } else {
@@ -4579,7 +4682,7 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
           }
           pushUnitEffect(u, { source: srcName, text: 'Lifesteal', temporary: t.temporary });
           traceTraitsAdded.push('Lifesteal');
-          log(S, `${NAME(u)} gains Lifesteal.`);
+          log(S, `${NAME(u, S)} gains Lifesteal.`);
         }
         continue;
       }
@@ -4594,17 +4697,17 @@ function applyStatModToUnit(S: GameState, side: Side, lane: number, u: UnitInsta
     const badge = formatWardBadge(t.grantWard);
     pushUnitEffect(u, { source: srcName, text: `Ward ${badge}` });
     traceTraitsAdded.push(`Ward ${badge}`);
-    log(S, `${NAME(u)} gains Ward (${formatExtraCost(t.grantWard, other(side))}).`);
+    log(S, `${NAME(u, S)} gains Ward (${formatExtraCost(t.grantWard, other(side))}).`);
   }
   if (t.rallySelfDmg) {
     u.rallySelfDmg = (u.rallySelfDmg || 0) + t.rallySelfDmg;
     traceTraitsAdded.push(`Rally -${t.rallySelfDmg}❤`);
-    log(S, `${NAME(u)} gains "Rally: deal -${t.rallySelfDmg} Hp to this".`);
+    log(S, `${NAME(u, S)} gains "Rally: deal -${t.rallySelfDmg} Hp to this".`);
   }
   if (t.reviveOnce) {
     u.reviveOnce = true;
     traceTraitsAdded.push('Second life');
-    log(S, `${NAME(u)} gains Second life.`);
+    log(S, `${NAME(u, S)} gains Second life.`);
   }
   if (
     traceAtkDelta !== 0 ||
@@ -4674,7 +4777,7 @@ function buildPurpleOnPlayTasks(
     skipPlayTrigger?: boolean;
   }
 ): Task[] {
-  const d = CARDS[opts.cardKey];
+  const d = activeCards(S)[opts.cardKey];
   if (!d || opts.skipPlayTrigger) return [];
   const tasks: Task[] = [];
   const wardPaidUids: number[] = [];
@@ -4700,39 +4803,28 @@ function buildPurpleOnPlayTasks(
   let preChoiceUsed = false;
 
   if (d.boost) {
-    if (canAffordExtraCost(S, opts.side, d.boost.cost)) {
-      tasks.push({
-        t: 'chooseBoost',
-        side: opts.side,
-        lane: opts.lane,
-        uid: opts.uid,
-        key: opts.cardKey,
-        cardType: opts.cardType,
-        baseCostPaid: opts.spentResource,
-        priorPlayedThisRound: opts.priorPlayed,
-        fromTrick: opts.fromTrick,
-        trickKey: opts.trickKey,
-        trickDmgBonus: opts.trickDmgBonus,
-        preChoice: opts.preChoice,
-        wardPaidUids,
-        src: srcName,
-        sourceCardKey: opts.cardKey,
-        sourceType: opts.cardType,
-        isPurplePlay: true,
-        isTargetedTrick: !!opts.trickKey,
-        skipQuestCostRecord: !!opts.srcOverride,
-      });
-      preChoiceUsed = true;
-    } else {
-      // Cannot afford Boost: record base cost for Quests immediately and run base Play: if present
-      if (!opts.srcOverride) {
-        recordQuestOnCardPlay(S, opts.side, opts.uid, opts.cardType, opts.spentResource, { onlyCostQuests: true });
-      }
-      if (d.play) {
-        tasks.push(wrapPurple(d.play, true));
-        preChoiceUsed = true;
-      }
-    }
+    tasks.push({
+      t: 'chooseBoost',
+      side: opts.side,
+      lane: opts.lane,
+      uid: opts.uid,
+      key: opts.cardKey,
+      cardType: opts.cardType,
+      baseCostPaid: opts.spentResource,
+      priorPlayedThisRound: opts.priorPlayed,
+      fromTrick: opts.fromTrick,
+      trickKey: opts.trickKey,
+      trickDmgBonus: opts.trickDmgBonus,
+      preChoice: opts.preChoice,
+      wardPaidUids,
+      src: srcName,
+      sourceCardKey: opts.cardKey,
+      sourceType: opts.cardType,
+      isPurplePlay: true,
+      isTargetedTrick: !!opts.trickKey,
+      skipQuestCostRecord: !!opts.srcOverride,
+    });
+    preChoiceUsed = true;
   } else if (d.play) {
     tasks.push(wrapPurple(d.play, true));
     preChoiceUsed = true;
@@ -4763,7 +4855,7 @@ export function canUseSigil(S: GameState, side: Side, slotIdx: number): boolean 
   if (slotIdx < 0 || slotIdx >= RULES.SIGIL_SLOTS) return false;
   const s = S.players[side].sigils[slotIdx];
   if (!s || s.sigilType !== 'charge' || typeof s.cd !== 'number' || s.cd <= 0) return false;
-  const useSpec = CARDS[s.key]?.use;
+  const useSpec = activeCards(S)[s.key]?.use;
   if (!useSpec) return false;
   const maxUses = useSpec.usesPerRound ?? 1;
   const used = s.usedRound === S.round ? (s.usesThisRound ?? 0) : 0;
@@ -4819,8 +4911,8 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   roundStart(S) {
     if (S.round > 0) S.first = other(S.first);
     // Magician Blues: you always go second each round
-    const bSecond = unitsOf(S, 'B').some((x) => unitDef(x.u)?.alwaysGoSecond);
-    const pSecond = unitsOf(S, 'P').some((x) => unitDef(x.u)?.alwaysGoSecond);
+    const bSecond = unitsOf(S, 'B').some((x) => unitDef(x.u, S)?.alwaysGoSecond);
+    const pSecond = unitsOf(S, 'P').some((x) => unitDef(x.u, S)?.alwaysGoSecond);
     if (bSecond && !pSecond) S.first = 'P';
     else if (pSecond && !bSecond) S.first = 'B';
 
@@ -4871,7 +4963,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         if (P.hand[i].discardOnRound === S.round) {
           const disc = P.hand.splice(i, 1)[0];
           discardFrom(S, side, disc, 'hand');
-          log(S, `${P.name} discards ${CARDS[originalCardKey(disc)].name} (Scary Red).`);
+          log(S, `${P.name} discards ${activeCards(S)[originalCardKey(disc)].name} (Scary Red).`);
         }
       }
     }
@@ -4887,10 +4979,11 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         u.hp += buffAmt;
         pushUnitEffect(u, { source: 'Poached eggs', text: `+${buffAmt} Hp` });
         traceRecordStatDelta(S, uSide, uLane, u, prevA, prevH, { atkDelta: 0, hpDelta: buffAmt });
-        log(S, `${NAME(u)} gains +${buffAmt} Hp.`);
+        log(S, `${NAME(u, S)} gains +${buffAmt} Hp.`);
         u.nextRoundHpBuff = 0;
       }
     }
+    S.roundBeforeCombatTasks = [];
     S.passed = { B: false, P: false };
     S.firstPass = null;
     const ms = mainMs(S, S.round);
@@ -4925,7 +5018,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               uid: u.uid,
               src: 'Rally',
               traceHook: 'rally',
-              traceSrc: NAME(u),
+              traceSrc: NAME(u, S),
             },
           });
         }
@@ -4936,6 +5029,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   },
 
   roundEnd(S) {
+    S.roundBeforeCombatTasks = [];
     S.unspentLastRound = { B: S.eggs.B, P: S.eggs.P };
     S.destroyedLastRound = { B: S.destroyedRound?.B === S.round, P: S.destroyedRound?.P === S.round };
     S.baseDmgLastRound = { B: S.baseDmgRound?.B === S.round, P: S.baseDmgRound?.P === S.round };
@@ -4945,7 +5039,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
     // Queen pig: carry over up to N unspent snouts/eggs to next round
     for (const side of ['B', 'P'] as Side[]) {
-      const carryCap = unitsOf(S, side).reduce((sum, x) => sum + (unitDef(x.u)?.carryOverEggs ?? 0), 0);
+      const carryCap = unitsOf(S, side).reduce((sum, x) => sum + (unitDef(x.u, S)?.carryOverEggs ?? 0), 0);
       if (carryCap > 0 && S.eggs[side] > 0) {
         const carry = Math.min(carryCap, S.eggs[side]);
         if (!S.nextRoundEggs) S.nextRoundEggs = { B: 0, P: 0 };
@@ -4996,13 +5090,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         activeTraceTaskBuffer.sigilDestroys.push({ side, key: s.key, expired: true });
       }
       emit(S, { k: 'sigilDestroy', side, slot: idx, key: s.key });
-      log(S, `${CARDS[s.key].name} expires.`);
-      if (CARDS[s.key].death) {
+      log(S, `${activeCards(S)[s.key].name} expires.`);
+      if (activeCards(S)[s.key].death) {
         expiryTasks.push({
-          ...CARDS[s.key].death!,
+          ...activeCards(S)[s.key].death!,
           side,
           uid: s.uid,
-          src: CARDS[s.key].name,
+          src: activeCards(S)[s.key].name,
           sourceCardKey: s.key,
           sourceType: 'sigil',
           traceHook: 'finale',
@@ -5042,7 +5136,11 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const stolenFullDestroy: { side: Side; lane: number }[] = [];
     for (const item of stolenToReturn) {
       const origP = S.players[item.origSide];
-      const dest = leftToRightLanes(item.origSide).find((l) => !origP.lanes[l - 1]) ?? null;
+      const origLane = item.u.stolenFromLane;
+      const dest =
+        S.isV4Preview && origLane != null && origLane >= 1 && origLane <= RULES.LANES && !origP.lanes[origLane - 1]
+          ? origLane
+          : leftToRightLanes(item.origSide).find((l) => !origP.lanes[l - 1]) ?? null;
       if (dest) {
         S.players[item.curSide].lanes[item.lane - 1] = null;
         item.u.stolenFrom = undefined;
@@ -5057,7 +5155,25 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           side: item.origSide,
           lane: dest,
         });
-        log(S, `${NAME(item.u)} returns to ${origP.name}'s lane ${dest}.`);
+        log(S, `${NAME(item.u, S)} returns to ${origP.name}'s lane ${dest}.`);
+      } else if (S.isV4Preview) {
+        // V4 Take control rule: if all owner lanes are full, move to owner's discard without counting as destroyed
+        S.players[item.curSide].lanes[item.lane - 1] = null;
+        item.u.stolenFrom = undefined;
+        item.u.stolenFromLane = undefined;
+        if (!item.u.token) {
+          origP.discard.push(toOriginalCard(item.u));
+        }
+        emit(S, {
+          k: 'destroy',
+          side: item.curSide,
+          lane: item.lane,
+          key: item.u.key,
+          uid: item.u.uid,
+          origOwner: item.origSide,
+          vanished: !!item.u.token,
+        });
+        log(S, `${NAME(item.u, S)} has no open lane to return to and goes to ${origP.name}'s discard pile.`);
       } else {
         stolenFullDestroy.push({ side: item.curSide, lane: item.lane });
       }
@@ -5141,7 +5257,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return;
     }
     checkGuardianIntercept(S, t.side, lane);
-    log(S, `${NAME(u)} makes a bonus attack!`);
+    log(S, `${NAME(u, S)} makes a bonus attack!`);
     const en = S.players[other(t.side)].lanes[lane - 1];
     emit(S, { k: 'attack', side: t.side, lane, tgt: en ? 'unit' : 'base', bonus: true });
     applyAttack(S, makeAttack(S, t.side, lane, u, en));
@@ -5150,7 +5266,11 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
   allBonus(S, t) {
     const tasks: Task[] = [];
-    for (const { u, lane } of unitsOf(S, t.side!)) tasks.push({ t: 'bonusAttack', side: t.side, lane, uid: u.uid });
+    const anchorLane = t.adjacentOnly ? findUnitLane(S, t.side!, t.uid, t.lane) : null;
+    for (const { u, lane } of unitsOf(S, t.side!)) {
+      if (t.adjacentOnly && anchorLane != null && Math.abs(lane - anchorLane) > 1) continue;
+      tasks.push({ t: 'bonusAttack', side: t.side, lane, uid: u.uid });
+    }
     pushSeq(S, tasks);
   },
 
@@ -5263,9 +5383,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const prevH = Math.max(0, effHp(S, t.side!, u));
       applyAtkMod(S, t.side!, u, { kind: 'add', amount: n });
       u.hp += n;
-      pushUnitEffect(u, { source: NAME(u), text: formatStatEffect(n, n) });
+      pushUnitEffect(u, { source: NAME(u, S), text: formatStatEffect(n, n) });
       traceRecordStatDelta(S, t.side!, lane, u, prevA, prevH, { atkDelta: n, hpDelta: n });
-      log(S, `${NAME(u)} gets +${n}|+${n}.`);
+      log(S, `${NAME(u, S)} gets +${n}|+${n}.`);
     }
   },
 
@@ -5276,7 +5396,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const prevA = effAtk(S, t.side!, u);
       const prevH = Math.max(0, effHp(S, t.side!, u));
       u.pierce = true;
-      pushUnitEffect(u, { source: NAME(u), text: 'Piercing' });
+      pushUnitEffect(u, { source: NAME(u, S), text: 'Piercing' });
       traceRecordStatDelta(S, t.side!, lane, u, prevA, prevH, {
         atkDelta: 0,
         hpDelta: 0,
@@ -5326,7 +5446,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       S.eggs.P += 2;
       S.maxEggs.P += 2;
       syncPeakEggs(S, 'P');
-      log(S, `${NAME(u)}: +2 snouts this round.`);
+      log(S, `${NAME(u, S)}: +2 snouts this round.`);
     }
   },
 
@@ -5338,7 +5458,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const prevH = Math.max(0, effHp(S, t.side!, u));
       applyAtkMod(S, t.side!, u, { kind: 'add', amount: t.n!, expiresEndOfRound: true });
       pushUnitEffect(u, {
-        source: t.src || NAME(u),
+        source: t.src || NAME(u, S),
         text: formatStatEffect(t.n!, 0, 'this round'),
         temporary: true,
       });
@@ -5347,7 +5467,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         hpDelta: 0,
         temporary: true,
       });
-      log(S, `${NAME(u)} gets +${t.n} Atk this round.`);
+      log(S, `${NAME(u, S)} gets +${t.n} Atk this round.`);
     }
   },
 
@@ -5394,18 +5514,18 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const prevH = Math.max(0, effHp(S, t.side!, u));
       if (t.atk) applyAtkMod(S, t.side!, u, { kind: 'add', amount: t.atk });
       u.hp += t.hp!;
-      const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Buff';
+      const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Buff';
       pushUnitEffect(u, { source: srcName, text: formatStatEffect(t.atk, t.hp) });
       traceRecordStatDelta(S, t.side!, lane, u, prevA, prevH, {
         atkDelta: t.atk || 0,
         hpDelta: t.hp || 0,
       });
-      log(S, `${NAME(u)} gets +${t.atk}|+${t.hp}.`);
+      log(S, `${NAME(u, S)} gets +${t.atk}|+${t.hp}.`);
     }
   },
 
   buffAllPigs(S, t) {
-    const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Buff';
+    const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Buff';
     for (const { u, lane } of unitsOf(S, t.side!)) {
       const prevA = effAtk(S, t.side!, u);
       const prevH = Math.max(0, effHp(S, t.side!, u));
@@ -5446,7 +5566,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       applyAtkMod(S, targetSide, u, { kind: 'add', amount: -2 });
       pushUnitEffect(u, { source: t.src || 'Desert pig', text: '-2 Atk' });
       traceRecordStatDelta(S, targetSide, lane, u, prevA, prevH, { atkDelta: -2, hpDelta: 0 });
-      log(S, `${NAME(u)} gets -2 Atk.`);
+      log(S, `${NAME(u, S)} gets -2 Atk.`);
     }
   },
 
@@ -5461,7 +5581,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (t.untilHand != null) {
         count = Math.max(0, t.untilHand - S.players[targetSide].hand.length);
       } else if (t.perDamagedAlly) {
-        const damaged = unitsOf(S, targetSide).filter(({ u }) => effHp(S, targetSide, u) < (CARDS[u.key].hp ?? 1)).length;
+        const damaged = unitsOf(S, targetSide).filter(({ u }) => effHp(S, targetSide, u) < (activeCards(S)[u.key].hp ?? 1)).length;
         count = (t.n ?? 1) + damaged;
       }
       const drawn =
@@ -5491,6 +5611,10 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
             delta: (c.roundCostDelta?.round === S.round ? c.roundCostDelta.delta : 0) + t.drawCostDeltaThisRound,
           };
         }
+      }
+      if (t.linkDiscardOnUnitDeath && drawn.length > 0 && t.uid != null) {
+        const selfU = findUnit(S, t);
+        if (selfU) selfU.linkedHandCardUid = drawn[0].uid;
       }
     };
     if (t.to === 'both') {
@@ -5528,7 +5652,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         ask: {
           side: t.side!,
           prompt: 'Wooden loot crate: discard 1 of the drawn cards',
-          options: choices.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+          options: choices.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
         },
       };
     }
@@ -5538,15 +5662,15 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     if (i >= 0) {
       const c = P.hand.splice(i, 1)[0];
       discardFrom(S, t.side!, c, 'hand');
-      log(S, `${P.name} discards ${CARDS[originalCardKey(c)].name}.`);
+      log(S, `${P.name} discards ${activeCards(S)[originalCardKey(c)].name}.`);
     }
   },
 
   token(S, t) {
     const P = S.players[t.side!];
-    const resolved = resolveTokenForSide(t.spec!, t.side!);
+    const resolved = resolveTokenForSide(t.spec!, t.side!, S);
     const key = resolved.key;
-    const tokenAtk = resolved.overrideAtk ?? CARDS[key]?.atk ?? 0;
+    const tokenAtk = resolved.overrideAtk ?? activeCards(S)[key]?.atk ?? 0;
     let lane = t.choice ? parseLaneChoice(t.choice) : null;
     if (!lane) {
       if (t.here) {
@@ -5560,7 +5684,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           return {
             ask: {
               side: t.side!,
-              prompt: `Choose a lane for the new ${CARDS[key].name}`,
+              prompt: `Choose a lane for the new ${activeCards(S)[key].name}`,
               options: laneOptions(S, t.side!, lanes),
             },
           };
@@ -5684,7 +5808,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     // Compute base damage
     let baseAmt = t.amount ?? 0;
     if (t.dmgPerDiscardUnit) {
-      const unitCount = S.players[side].discard.filter((c) => CARDS[c.key]?.type === 'unit').length;
+      const unitCount = S.players[side].discard.filter((c) => activeCards(S)[c.key]?.type === 'unit').length;
       baseAmt = unitCount * t.dmgPerDiscardUnit;
     }
     if (t.dmgPerHandCard) {
@@ -5719,7 +5843,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     } else if (t.repeatPerPlayedThisRound) {
       effectiveRepeat = Math.max(1, S.playedThisRound?.[side] ?? 1);
     } else if (t.repeatOnlyPerDiscardUnit) {
-      const pigCount = S.players[side].discard.filter((c) => CARDS[c.key]?.type === 'unit').length;
+      const pigCount = S.players[side].discard.filter((c) => activeCards(S)[c.key]?.type === 'unit').length;
       if (pigCount <= 0) {
         pushThenTasks(S, t);
         return;
@@ -5787,11 +5911,11 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
             if (t.atk) {
               applyAtkMod(S, ts, targetUnit, { kind: 'add', amount: t.atk });
               pushUnitEffect(targetUnit, { source: srcName, text: formatStatEffect(t.atk, 0) });
-              log(S, `${NAME(targetUnit)} gets ${formatStatEffect(t.atk, 0)}.`);
+              log(S, `${NAME(targetUnit, S)} gets ${formatStatEffect(t.atk, 0)}.`);
             }
             if (t.rallySelfDmg) {
               targetUnit.rallySelfDmg = (targetUnit.rallySelfDmg || 0) + t.rallySelfDmg;
-              log(S, `${NAME(targetUnit)} gains "Rally: deal -${t.rallySelfDmg} Hp to this".`);
+              log(S, `${NAME(targetUnit, S)} gains "Rally: deal -${t.rallySelfDmg} Hp to this".`);
             }
             if (t.stun) {
               applyStunToUnit(S, ts, tl, !!t.stunNextRound, srcName);
@@ -5806,6 +5930,16 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               const rl = stepRight(side, tl);
               if (rl >= 1 && rl <= RULES.LANES && S.players[ts].lanes[rl - 1]) {
                 damageUnit(S, ts, rl, res.excess, `${srcName} (excess)`, dmgCtx);
+              }
+            } else if (t.excessTo === 'rightEnemyChain') {
+              let curLane = stepRight(side, tl);
+              let rem = res.excess;
+              while (rem > 0 && curLane >= 1 && curLane <= RULES.LANES) {
+                if (S.players[ts].lanes[curLane - 1]) {
+                  const nr = damageUnit(S, ts, curLane, rem, `${srcName} (excess)`, dmgCtx);
+                  rem = nr.excess;
+                }
+                curLane = stepRight(side, curLane);
               }
             }
           }
@@ -5890,7 +6024,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       S.players[side].discard.push({ uid: sig.uid, key: sig.key });
       S.players[side].sigils[sIdx] = null;
       emit(S, { k: 'sigilDestroy', side, slot: sIdx, key: sig.key });
-      log(S, `${CARDS[sig.key].name} is destroyed.`);
+      log(S, `${activeCards(S)[sig.key].name} is destroyed.`);
     }
     let killedCount = 0;
     let totalBroadcastDealt = 0;
@@ -6110,7 +6244,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   // Primitive 2: Stat Buffs, Debuffs, Temp Modifiers, Stat-Setting, Modals
   modStats(S, t) {
     const side = t.side!;
-    const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Effect';
+    const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Effect';
     if (t.cond && !evalCondition(S, side, { lane: t.lane, uid: t.uid, targetSide: t.targetSide, targetLane: t.targetLane, targetUid: t.targetUid }, t.cond, t.condVal)) {
       pushThenTasks(S, t);
       return;
@@ -6135,6 +6269,10 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         pushThenTasks(S, t);
         return;
       }
+      if (t.upToTwo && step > 0 && t.choice === 'opt:done') {
+        pushThenTasks(S, t);
+        return;
+      }
       const opts = scopeOptions(S, side, scope, {
         excludeKeys: new Set(chosen),
         fromTrick: t.fromTrick,
@@ -6146,11 +6284,18 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return;
       }
       if (!t.choice) {
+        const askOpts =
+          t.upToTwo && step > 0
+            ? [...opts, { key: 'opt:done', kind: 'choice' as const, label: 'Done (1 target)' }]
+            : opts;
         return {
           ask: {
             side,
-            prompt: `${srcName}: choose target ${step + 1} of 2`,
-            options: opts,
+            prompt:
+              t.upToTwo && step > 0
+                ? `${srcName}: choose target 2 of 2, or Done`
+                : `${srcName}: choose target ${step + 1} of 2`,
+            options: askOpts,
           },
         };
       }
@@ -6225,13 +6370,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
                 hpDelta: targetH - prevH,
                 isSet: true,
               });
-              log(S, `${NAME(selfU)} copies ${NAME(u)}'s stats (${targetA}|${targetH}).`);
+              log(S, `${NAME(selfU, S)} copies ${NAME(u, S)}'s stats (${targetA}|${targetH}).`);
             }
           } else if (t.gainTraitsAndAbilities || t.becomeCopyWithStats) {
             const selfU = findUnit(S, t);
             if (selfU) {
               const effKey = unitEffKey(u);
-              const td = CARDS[effKey];
+              const td = activeCards(S)[effKey];
               selfU.copiedKey = effKey;
               if (t.becomeCopyWithStats) {
                 setBaseAtkReset(selfU, t.becomeCopyWithStats.atk);
@@ -6240,8 +6385,8 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               }
               if (td.piercing || u.pierce) selfU.pierce = true;
               if (hasBubble(u)) selfU.bubble = true;
-              if (hasLifesteal(u)) selfU.lifesteal = true;
-              const tw = getUnitWard(u);
+              if (hasLifesteal(u, S)) selfU.lifesteal = true;
+              const tw = getUnitWard(u, S);
               if (tw) selfU.ward = { ...tw };
               if (u.grantedTraits?.length) {
                 const cur = (selfU.grantedTraits = selfU.grantedTraits || []);
@@ -6317,10 +6462,10 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
     // Broadcast scopes
     const targets = resolveBroadcastUnits(S, side, t, scope);
-    if (t.destroySelfSigil && t.uid != null) {
-      if (!targets.length) return;
+    const destroySigilNow = () => {
+      if (!t.destroySelfSigil || t.uid == null) return true;
       const sIdx = S.players[side].sigils.findIndex((s) => s && s.uid === t.uid);
-      if (sIdx < 0) return;
+      if (sIdx < 0) return false;
       const sig = S.players[side].sigils[sIdx]!;
       S.players[side].discard.push({ uid: sig.uid, key: sig.key });
       S.players[side].sigils[sIdx] = null;
@@ -6328,11 +6473,22 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         activeTraceTaskBuffer.sigilDestroys.push({ side, key: sig.key, expired: false });
       }
       emit(S, { k: 'sigilDestroy', side, slot: sIdx, key: sig.key });
-      log(S, `${CARDS[sig.key].name} is destroyed.`);
+      log(S, `${activeCards(S)[sig.key].name} is destroyed.`);
+      return true;
+    };
+    if (t.destroySelfSigil && t.uid != null) {
+      if (!targets.length) return;
+      if (S.players[side].sigils.findIndex((s) => s && s.uid === t.uid) < 0) return;
+      if (!S.isV4Preview) {
+        destroySigilNow();
+      }
     }
     for (const target of targets) {
       if (t.filterMaxAtk != null && effAtk(S, target.side, target.u) > t.filterMaxAtk) continue;
       applyStatModToUnit(S, target.side, target.lane, target.u, t, srcName);
+    }
+    if (t.destroySelfSigil && t.uid != null && S.isV4Preview) {
+      destroySigilNow();
     }
     pushThenTasks(S, t);
   },
@@ -6361,7 +6517,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       pushUnitEffect(u, { source: 'Didgeridork', text: '+3 Hp' });
       pushUnitEffect(u, { source: 'Didgeridork', text: '+3 Atk this round', temporary: true });
       traceRecordStatDelta(S, side, lane, u, prevA, prevH, { atkDelta: 3, hpDelta: 3, temporary: true });
-      log(S, `${NAME(u)} gets +3 Hp and +3 Atk this round.`);
+      log(S, `${NAME(u, S)} gets +3 Hp and +3 Atk this round.`);
     }
   },
 
@@ -6381,7 +6537,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       S.playUndo = null;
     }
     const srcKey = t.sourceCardKey || findUnit(S, t)?.key;
-    const srcType = t.sourceType || (srcKey ? CARDS[srcKey]?.type : undefined);
+    const srcType = t.sourceType || (srcKey ? activeCards(S)[srcKey]?.type : undefined);
     if (!t.choice) {
       const isAnchoredTerence = srcKey === 'swimming_terence';
       if (isAnchoredTerence) {
@@ -6517,7 +6673,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     if (t.choice === 'opt:yes' && S.eggs[side] >= cost) {
       S.eggs[side] -= cost;
       const lane = findUnitLane(S, side, t.uid, t.lane) || 1;
-      applyStatModToUnit(S, side, lane, u, { t: 'modStats', atk: t.atk, hp: t.hp }, t.src || NAME(u));
+      applyStatModToUnit(S, side, lane, u, { t: 'modStats', atk: t.atk, hp: t.hp }, t.src || NAME(u, S));
     }
   },
 
@@ -6538,22 +6694,22 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const noun = sig.sigilType === 'charge' ? 'charge' : 'countdown';
       sig.cd = sig.cd + delta;
       emit(S, { k: 'sigilCd', side: sSide, slot, key: sig.key, uid: sig.uid, cd: Math.max(0, sig.cd) });
-      log(S, `${t.src} gives ${CARDS[sig.key].name} ${delta > 0 ? `+${delta}` : delta} ${noun} (${Math.max(0, sig.cd)} left).`);
+      log(S, `${t.src} gives ${activeCards(S)[sig.key].name} ${delta > 0 ? `+${delta}` : delta} ${noun} (${Math.max(0, sig.cd)} left).`);
       if (sig.cd <= 0) {
         const P = S.players[sSide];
         P.discard.push({ uid: sig.uid, key: sig.key });
         P.sigils[slot] = null;
         emit(S, { k: 'sigilDestroy', side: sSide, slot, key: sig.key });
-        log(S, `${CARDS[sig.key].name} expires.`);
-        if (CARDS[sig.key].death) {
+        log(S, `${activeCards(S)[sig.key].name} expires.`);
+        if (activeCards(S)[sig.key].death) {
           pushSeq(S, [
             {
-              ...CARDS[sig.key].death!,
+              ...activeCards(S)[sig.key].death!,
               side: sSide,
               uid: sig.uid,
               markedUid: sig.markedUid,
               storedUnit: sig.storedUnit,
-              src: CARDS[sig.key].name,
+              src: activeCards(S)[sig.key].name,
               sourceCardKey: sig.key,
               sourceType: 'sigil',
             },
@@ -6572,7 +6728,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               kind: 'sigil',
               side: sSide,
               slot: idx,
-              label: `${CARDS[s.key].name} (${sSide === side ? 'Yours' : "Opp's"}, ${s.cd} ${s.sigilType === 'charge' ? 'chg' : 'cd'})`,
+              label: `${activeCards(S)[s.key].name} (${sSide === side ? 'Yours' : "Opp's"}, ${s.cd} ${s.sigilType === 'charge' ? 'chg' : 'cd'})`,
             });
           }
         });
@@ -6613,7 +6769,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return {
         ask: {
           side,
-          prompt: `${t.src}: adjust ${CARDS[sig.key].name}`,
+          prompt: `${t.src}: adjust ${activeCards(S)[sig.key].name}`,
           options: [
             { key: 'd:+1', kind: 'choice', label: `+1 ${nounCap}` },
             { key: 'd:-1', kind: 'choice', label: `-1 ${nounCap}` },
@@ -6622,7 +6778,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
             kind: 'anchoredChoice',
             sourceCardKey: t.sourceCardKey || 'gardener_pig',
             sourceType: t.sourceType || 'unit',
-            title: CARDS[sig.key].name,
+            title: activeCards(S)[sig.key].name,
             subtitle: `Adjust ${noun}`,
             anchor: { kind: 'sigil', side: sSide, laneOrSlot: slot },
           },
@@ -6638,7 +6794,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const side = t.side!;
     const targetSide: Side = t.owner === 'opp' ? other(side) : side;
     const P = S.players[targetSide];
-    const resolved = t.cardKey && !t.spec ? { key: t.cardKey } : resolveTokenForSide(t.spec!, targetSide);
+    const resolved = t.cardKey && !t.spec ? { key: t.cardKey } : resolveTokenForSide(t.spec!, targetSide, S);
     const key = resolved.key;
     const placement = t.placement || (t.here ? 'here' : 'choose');
     const crossSide = targetSide !== side;
@@ -6695,7 +6851,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       pushThenTasks(S, t);
     };
 
-    const tokenAtk = t.overrideAtk ?? resolved.overrideAtk ?? CARDS[key]?.atk ?? 0;
+    const tokenAtk = t.overrideAtk ?? resolved.overrideAtk ?? activeCards(S)[key]?.atk ?? 0;
 
     if (placement === 'here') {
       if (t.lane && canEnterSpecificLane(S, targetSide, t.lane, { isPlay: true, unitAtk: tokenAtk })) spawnOne(t.lane);
@@ -6780,8 +6936,8 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (lanes.length === 1) {
         chosenLane = lanes[0];
       } else {
-        const dispAtk = t.overrideAtk ?? resolved.overrideAtk ?? CARDS[key].atk;
-        const dispHp = t.overrideHp ?? resolved.overrideHp ?? CARDS[key].hp;
+        const dispAtk = t.overrideAtk ?? resolved.overrideAtk ?? activeCards(S)[key].atk;
+        const dispHp = t.overrideHp ?? resolved.overrideHp ?? activeCards(S)[key].hp;
         return {
           ask: {
             side,
@@ -6815,7 +6971,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               1,
               costList.filter((reqCost) =>
                 P.discard.some((c) => {
-                  const cd = CARDS[c.key];
+                  const cd = activeCards(S)[c.key];
                   return cd && cd.type === 'unit' && cd.cost === reqCost && legalLanes(S, side, c.key).length > 0;
                 })
               ).length
@@ -6825,7 +6981,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         S.playUndo = null;
       }
       const discUnits = P.discard.filter((c) => {
-        const cd = CARDS[c.key];
+        const cd = activeCards(S)[c.key];
         if (!cd || cd.type !== 'unit') return false;
         if (exactCost != null && cd.cost !== exactCost) return false;
         if (t.maxCost != null && cd.cost > t.maxCost) return false;
@@ -6849,7 +7005,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           ask: {
             side,
             prompt: `${t.src}: choose a ${SIDE_WORD[side]}${costHint} from your discard pile to summon`,
-            options: discUnits.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+            options: discUnits.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
             ui: {
               kind: 'discardPick',
               sourceCardKey: t.sourceCardKey,
@@ -6900,13 +7056,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `${t.src}: choose a lane to summon ${CARDS[t.key].name}`,
+            prompt: `${t.src}: choose a lane to summon ${activeCards(S)[t.key].name}`,
             options: laneOptions(S, side, lanes),
             ui: {
               kind: 'boardTarget',
               sourceCardKey: t.sourceCardKey,
               sourceType: t.sourceType,
-              title: `Choose a lane for ${CARDS[t.key].name}`,
+              title: `Choose a lane for ${activeCards(S)[t.key].name}`,
             },
           },
         };
@@ -6949,7 +7105,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `${t.src}: choose a lane for the copy of ${CARDS[found.key].name}`,
+            prompt: `${t.src}: choose a lane for the copy of ${activeCards(S)[found.key].name}`,
             options: laneOptions(S, side, lanes),
           },
         };
@@ -6963,7 +7119,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   reviveUnitNoAbility(S, t) {
     const side = t.side!;
     if (!t.key) return;
-    const unitAtk = CARDS[t.key]?.atk ?? 0;
+    const unitAtk = activeCards(S)[t.key]?.atk ?? 0;
     let lane = t.lane && canEnterSpecificLane(S, side, t.lane, { isPlay: true, unitAtk }) ? t.lane : null;
     if (!lane) {
       const lanes = legalLanes(S, side, t.key, unitAtk);
@@ -6984,15 +7140,15 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         const curA = effAtk(S, side, u);
         return t.halfRoundUp ? Math.ceil(curA / 2) : curA;
       }
-      return CARDS[u.key]?.atk ?? 0;
+      return activeCards(S)[u.key]?.atk ?? 0;
     };
     if (!t.step) {
       const srcU = findUnit(S, t);
-      const srcDefName = (srcU && CARDS[srcU.key]?.name) || t.src;
+      const srcDefName = (srcU && activeCards(S)[srcU.key]?.name) || t.src;
       const mine = unitsOf(S, side).filter(
         (x) =>
           (t.scope !== 'otherOwnUnit' ||
-            (x.u.uid !== t.uid && (!srcDefName || CARDS[x.u.key]?.name !== srcDefName))) &&
+            (x.u.uid !== t.uid && (!srcDefName || activeCards(S)[x.u.key]?.name !== srcDefName))) &&
           legalLanes(S, side, x.u.key, copyAtkFor(x.u)).length > 0
       );
       if (!mine.length) return;
@@ -7021,13 +7177,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           key: u.key,
           ...(u.copiedKey ? { copiedKey: u.copiedKey } : {}),
           atk: curA,
-          hasAtk: unitHasAtk(u),
+          hasAtk: unitHasAtk(u, S),
           hp: curH,
           tmpAtk: 0,
           pierce: isPiercing(S, side, lane, u),
           bubble: hasBubble(u),
-          lifesteal: hasLifesteal(u),
-          ward: getUnitWard(u),
+          lifesteal: hasLifesteal(u, S),
+          ward: getUnitWard(u, S),
           ...(u.cantMultiTarget ? { cantMultiTarget: true } : {}),
           grantedTraits: u.grantedTraits ? [...u.grantedTraits] : [],
           effects: (u.effects || []).filter((e) => !e.temporary).map((e) => ({ ...e })),
@@ -7052,7 +7208,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       ]);
       return;
     }
-    const effectiveCopyAtk = t.overrideAtk ?? t.copyStats?.atk ?? t.storedUnit?.atk ?? (t.key ? CARDS[t.key]?.atk ?? 0 : undefined);
+    const effectiveCopyAtk = t.overrideAtk ?? t.copyStats?.atk ?? t.storedUnit?.atk ?? (t.key ? activeCards(S)[t.key]?.atk ?? 0 : undefined);
     const lanes = t.key ? legalLanes(S, side, t.key, effectiveCopyAtk) : [];
     if (!t.key || count <= 0 || !lanes.length) return;
     let lane = t.choice ? parseLaneChoice(t.choice) : null;
@@ -7062,7 +7218,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `${t.src}: choose a lane for ${CARDS[t.key].name} copy`,
+            prompt: `${t.src}: choose a lane for ${activeCards(S)[t.key].name} copy`,
             options: laneOptions(S, side, lanes),
           },
         };
@@ -7151,7 +7307,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         ask: {
           side,
           prompt: `${t.src}: choose 1 drawn card to KEEP (others are discarded)`,
-          options: candidates.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+          options: candidates.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
         },
       };
     }
@@ -7162,7 +7318,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (idx >= 0) {
         const removed = P.hand.splice(idx, 1)[0];
         discardFrom(S, side, removed, 'hand');
-        log(S, `${P.name} discards ${CARDS[originalCardKey(removed)].name}.`);
+        log(S, `${P.name} discards ${activeCards(S)[originalCardKey(removed)].name}.`);
       }
     }
   },
@@ -7172,9 +7328,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const P = S.players[side];
     if (!t.cardKey) return;
     const cardKey = flipCardKeyForSide(t.cardKey, side);
-    if (!CARDS[cardKey]) return;
+    if (!activeCards(S)[cardKey]) return;
     if (P.hand.length >= RULES.MAX_HAND) {
-      log(S, `${P.name}'s hand is full — cannot add ${CARDS[cardKey].name}.`);
+      log(S, `${P.name}'s hand is full — cannot add ${activeCards(S)[cardKey].name}.`);
       return;
     }
     const added: CardInstance = { uid: ++S.uidc, key: cardKey };
@@ -7189,7 +7345,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           ? { srcKind: 'sigil' as const, srcSide: side, srcSlot: t.targetSlot }
           : {}),
     });
-    log(S, `${P.name} adds ${CARDS[cardKey].name} to hand.`);
+    log(S, `${P.name} adds ${activeCards(S)[cardKey].name} to hand.`);
     pushThenTasks(S, t);
   },
 
@@ -7241,7 +7397,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `${t.src}: top of your deck is ${CARDS[top.key].name}. Discard it?`,
+            prompt: `${t.src}: top of your deck is ${activeCards(S)[top.key].name}. Discard it?`,
             options: [
               { key: 'opt:discard', kind: 'choice', label: 'Discard' },
               { key: 'opt:keep', kind: 'choice', label: 'Leave on Top' },
@@ -7261,7 +7417,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (t.choice === 'opt:discard') {
         const c = P.deck.pop()!;
         discardFrom(S, side, c, 'deck');
-        log(S, `${t.src} discards ${CARDS[originalCardKey(c)].name} from ${P.name}'s deck.`);
+        log(S, `${t.src} discards ${activeCards(S)[originalCardKey(c)].name} from ${P.name}'s deck.`);
       } else {
         log(S, `${t.src} leaves the top card of ${P.name}'s deck.`);
       }
@@ -7276,7 +7432,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `${t.src}: top of ${OP.name}'s deck is ${CARDS[top.key].name}. Discard it?`,
+            prompt: `${t.src}: top of ${OP.name}'s deck is ${activeCards(S)[top.key].name}. Discard it?`,
             options: [
               { key: 'opt:discard', kind: 'choice', label: 'Discard' },
               { key: 'opt:keep', kind: 'choice', label: 'Leave on Top' },
@@ -7296,7 +7452,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (t.choice === 'opt:discard') {
         const c = OP.deck.pop()!;
         discardFrom(S, opp, c, 'deck');
-        log(S, `${t.src} discards ${CARDS[originalCardKey(c)].name} from ${OP.name}'s deck.`);
+        log(S, `${t.src} discards ${activeCards(S)[originalCardKey(c)].name} from ${OP.name}'s deck.`);
       } else {
         log(S, `${t.src} leaves the top card of ${OP.name}'s deck.`);
       }
@@ -7313,7 +7469,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           ask: {
             side: opp,
             prompt: `${t.src}: choose a card to discard`,
-            options: OP.hand.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+            options: OP.hand.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
           },
         };
       }
@@ -7322,39 +7478,49 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (idx >= 0) {
         const c = OP.hand.splice(idx, 1)[0];
         discardFrom(S, opp, c, 'hand');
-        log(S, `${OP.name} discards ${CARDS[originalCardKey(c)].name}.`);
+        log(S, `${OP.name} discards ${activeCards(S)[originalCardKey(c)].name}.`);
       }
       if (count > 1) pushSeq(S, [{ ...t, remaining: count - 1, choice: undefined }]);
       else pushThenTasks(S, t);
       return;
     }
 
-    // 'hand' or 'storeFaceDown'
+    // 'hand', 'storeFaceDown', or 'lockHandCard'
     const P = S.players[side];
     if (!P.hand.length || count <= 0) {
       pushThenTasks(S, t);
       return;
     }
-    if (mode === 'storeFaceDown' && !findUnit(S, t)) {
+    if ((mode === 'storeFaceDown' || mode === 'lockHandCard') && !findUnit(S, t)) {
       pushThenTasks(S, t);
       return;
     }
     if (!t.choice) {
+      const unlocked = mode === 'lockHandCard' ? P.hand.filter((c) => !isHandCardLocked(S, side, c.uid)) : P.hand;
+      const pool = unlocked.length ? unlocked : P.hand;
       return {
         ask: {
           side,
           prompt:
-            mode === 'storeFaceDown'
-              ? `${t.src || 'Minion pig'}: choose a card to put face-down under this`
-              : `${t.src || 'Discard'}: choose a card to discard`,
-          options: P.hand.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+            mode === 'lockHandCard'
+              ? `${t.src || 'Minion pig'}: choose a card in your hand to lock while this is on the board`
+              : mode === 'storeFaceDown'
+                ? `${t.src || 'Minion pig'}: choose a card to put face-down under this`
+                : `${t.src || 'Discard'}: choose a card to discard`,
+          options: pool.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
         },
       };
     }
     const uid = +t.choice.split(':')[1];
     const idx = P.hand.findIndex((c) => c.uid === uid);
     if (idx >= 0) {
-      if (mode === 'storeFaceDown') {
+      if (mode === 'lockHandCard') {
+        const u = findUnit(S, t);
+        if (u) {
+          u.lockedHandUid = P.hand[idx].uid;
+          log(S, `${P.name} locks ${activeCards(S)[P.hand[idx].key].name} while ${t.src || 'Minion pig'} is on the board.`);
+        }
+      } else if (mode === 'storeFaceDown') {
         const u = findUnit(S, t);
         if (u) {
           const c = P.hand.splice(idx, 1)[0];
@@ -7364,9 +7530,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       } else {
         const c = P.hand.splice(idx, 1)[0];
         discardFrom(S, side, c, 'hand');
-        log(S, `${P.name} discards ${CARDS[originalCardKey(c)].name}.`);
+        log(S, `${P.name} discards ${activeCards(S)[originalCardKey(c)].name}.`);
         if (t.healEqualDiscardCost) {
-          const heal = CARDS[originalCardKey(c)].cost;
+          const heal = activeCards(S)[originalCardKey(c)].cost;
           if (heal > 0) {
             P.hp += heal;
             log(S, `${BASE_WORD[side]} gains +${heal} Hp (${P.hp} total).`);
@@ -7395,7 +7561,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       uid: card.uid,
       ...(t.lane != null ? { srcKind: 'unit' as const, srcSide: side, srcLane: t.lane } : {}),
     });
-    log(S, `${P.name} returns ${CARDS[card.key].name} to hand.`);
+    log(S, `${P.name} returns ${activeCards(S)[card.key].name} to hand.`);
   },
 
   thunderbird(S, t) {
@@ -7461,7 +7627,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         kind: 'card' as const,
         uid: c.uid,
         cardKey: c.key,
-        label: CARDS[c.key].name,
+        label: activeCards(S)[c.key].name,
       }));
       return {
         ask: {
@@ -7483,7 +7649,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       S.playUndo = null;
       const c = P.hand.splice(idx, 1)[0];
       discardFrom(S, side, c, 'hand');
-      log(S, `${P.name} discards ${CARDS[originalCardKey(c)].name} for Thunderbird.`);
+      log(S, `${P.name} discards ${activeCards(S)[originalCardKey(c)].name} for Thunderbird.`);
       pushSeq(S, [{ ...t, step: discarded + 1, subStep: 0, choice: undefined }]);
     } else {
       finish(discarded);
@@ -7537,15 +7703,16 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return {
         ask: {
           side,
-          prompt: 'Gaia: choose 1 of the top 4 cards to keep (rest shuffle into deck)',
-          options: topCards.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+          prompt: 'Gaia: choose 1 of the top 4 cards to put in your hand (rest shuffle into deck)',
+          options: topCards.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
           ui: {
             kind: 'deckPeekKeep',
             sourceCardKey: 'gaia',
             sourceType: 'unit',
             canCancel: false,
-            title: 'Choose 1 card to keep',
+            title: 'Choose 1 card to put in your hand',
             subtitle: 'The remaining cards shuffle back into your deck.',
+            cardActionLabel: 'Put in hand',
             cards: topCards.map((c) => ({ uid: c.uid, key: c.key, optionKey: `c:${c.uid}` })),
           },
         },
@@ -7558,7 +7725,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (P.hand.length < RULES.MAX_HAND) {
         P.hand.push(kept);
         emit(S, { k: 'draw', side, uid: kept.uid });
-        log(S, `Gaia puts ${CARDS[kept.key].name} into ${P.name}'s hand.`);
+        log(S, `Gaia puts ${activeCards(S)[kept.key].name} into ${P.name}'s hand.`);
       } else {
         P.deck.push(kept);
         log(S, `${P.name}'s hand is full — Gaia shuffles it back into the deck.`);
@@ -7601,11 +7768,12 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       S.playUndo = null;
       const milledUnits: CardInstance[] = [];
       let milled = 0;
-      for (let i = 0; i < 4 && P.deck.length > 0; i++) {
+      const millCount = S.isV4Preview ? 5 : 4;
+      for (let i = 0; i < millCount && P.deck.length > 0; i++) {
         const c = toOriginalCard(P.deck.pop()!);
         discardFrom(S, side, c, 'deck');
         milled++;
-        if (CARDS[c.key]?.type === 'unit' && legalLanes(S, side, c.key).length > 0) milledUnits.push(c);
+        if (activeCards(S)[c.key]?.type === 'unit' && legalLanes(S, side, c.key).length > 0) milledUnits.push(c);
       }
       if (milled) log(S, `Join the pork side discards ${milled} cards from the deck.`);
       if (!milledUnits.length) {
@@ -7623,15 +7791,16 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: 'Join the Pork side: choose a discarded pig to summon',
-            options: choices.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+            prompt: 'Join the Pork side: choose a pig to summon',
+            options: choices.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
             ui: {
-              kind: 'discardPick',
+              kind: 'deckPeekKeep',
               sourceCardKey: 'join_the_pork_side',
               sourceType: 'trick',
-              discardOwner: side,
               canCancel: false,
-              title: 'Choose a milled pig to summon',
+              title: 'Choose a pig to summon',
+              cardActionLabel: 'Summon',
+              cards: choices.map((c) => ({ uid: c.uid, key: c.key, optionKey: `c:${c.uid}` })),
             },
           },
         };
@@ -7652,14 +7821,14 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `Join the pork side: choose a lane for ${CARDS[t.key].name}`,
+            prompt: `Join the pork side: choose a lane for ${activeCards(S)[t.key].name}`,
             options: laneOptions(S, side, lanes),
             ui: {
               kind: 'boardTarget',
               sourceCardKey: 'join_the_pork_side',
               sourceType: 'trick',
               canCancel: false,
-              title: `Choose a lane for ${CARDS[t.key].name}`,
+              title: `Choose a lane for ${activeCards(S)[t.key].name}`,
             },
           },
         };
@@ -7693,14 +7862,14 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const side = t.side!;
     const P = S.players[side];
     if (P.hand.length >= RULES.MAX_HAND) return;
-    const discUnits = P.discard.filter((c) => CARDS[c.key]?.type === 'unit');
+    const discUnits = P.discard.filter((c) => activeCards(S)[c.key]?.type === 'unit');
     if (!discUnits.length) return;
     if (!t.choice) {
       return {
         ask: {
           side,
           prompt: `${t.src}: choose a ${SIDE_WORD[side]} from your discard pile to return to hand`,
-          options: discUnits.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: CARDS[c.key].name })),
+          options: discUnits.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
           ui: {
             kind: 'discardPick',
             sourceCardKey: t.sourceCardKey || 'necromancer',
@@ -7717,14 +7886,14 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const c = toOriginalCard(P.discard.splice(idx, 1)[0]);
       P.hand.push(c);
       emit(S, { k: 'draw', side, uid: c.uid, srcKind: 'discard', srcSide: side });
-      log(S, `${t.src} returns ${CARDS[c.key].name} to ${P.name}'s hand.`);
+      log(S, `${t.src} returns ${activeCards(S)[c.key].name} to ${P.name}'s hand.`);
     }
   },
 
   // Primitive 5: Stun, Recall, Lane Movement & Swapping
   stunUnit(S, t) {
     const side = t.side!;
-    const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Stun';
+    const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Stun';
     const scope = t.scope || 'enemyUnit';
 
     const hitOne = (ts: Side, tl: number) => {
@@ -7797,7 +7966,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
   recallTarget(S, t) {
     const side = t.side!;
-    const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Recall';
+    const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Recall';
     const scope = t.scope || 'enemyUnit';
     const rOpts = {
       costDelta: t.recallCostDelta,
@@ -7871,7 +8040,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   moveUnitTask(S, t) {
     const side = t.side!;
     const opp = other(side);
-    const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Move';
+    const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Move';
     const scope = t.scope || 'ownUnit';
     const mode = t.moveMode || 'anyOpen';
 
@@ -8002,7 +8171,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return {
         ask: {
           side,
-          prompt: `${srcName}: choose a destination lane for ${NAME(u)}`,
+          prompt: `${srcName}: choose a destination lane for ${NAME(u, S)}`,
           options: laneOptions(S, targetSide, destLanes, crossSide),
         },
       };
@@ -8048,7 +8217,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (a && b) {
         P.lanes[myLane - 1] = b;
         P.lanes[otherLane - 1] = a;
-        log(S, `${NAME(a)} and ${NAME(b)} swap lanes (${myLane} <-> ${otherLane}).`);
+        log(S, `${NAME(a, S)} and ${NAME(b, S)} swap lanes (${myLane} <-> ${otherLane}).`);
       }
       return;
     }
@@ -8093,7 +8262,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     if (u1 && u2) {
       P.lanes[lane1 - 1] = u2;
       P.lanes[lane2 - 1] = u1;
-      log(S, `${NAME(u1)} and ${NAME(u2)} swap lanes (${lane1} <-> ${lane2}).`);
+      log(S, `${NAME(u1, S)} and ${NAME(u2, S)} swap lanes (${lane1} <-> ${lane2}).`);
       if (t.atk || t.hp) {
         applyStatModToUnit(S, side, lane2, u1, t, srcName);
         applyStatModToUnit(S, side, lane1, u2, t, srcName);
@@ -8105,6 +8274,18 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const side = t.side!;
     const opp = other(side);
     const enemies = unitsOf(S, opp).filter((x) => !isUnitTrickImmune(S, opp, x.u, side, !!t.fromTrick));
+    if (S.isV4Preview) {
+      const toDestroy: { side: Side; lane: number }[] = [];
+      const toStun: number[] = [];
+      for (const { u, lane } of enemies) {
+        const a = effAtk(S, opp, u);
+        if (a <= 3) toDestroy.push({ side: opp, lane });
+        else toStun.push(lane);
+      }
+      if (toDestroy.length) destroyUnitsBatch(S, toDestroy, { byEffect: true });
+      for (const lane of toStun) applyStunToUnit(S, opp, lane, false, 'Birdquake');
+      return;
+    }
     for (const { u, lane } of enemies) {
       const a = effAtk(S, opp, u);
       if (a <= 3) {
@@ -8133,7 +8314,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const P = S.players[side];
     if (!t.step) {
       const drawn = drawCardsList(S, side, 3);
-      const pigs = drawn.filter((c) => CARDS[c.key]?.type === 'unit' && legalLanes(S, side, c.key).length > 0).map((c) => c.uid);
+      const pigs = drawn.filter((c) => activeCards(S)[c.key]?.type === 'unit' && legalLanes(S, side, c.key).length > 0).map((c) => c.uid);
       if (!pigs.length) {
         emit(S, { k: 'trick', side, key: 'recruit', target: null });
         return;
@@ -8155,7 +8336,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `Recruit: summon ${CARDS[card.key].name} stunned?`,
+            prompt: `Recruit: summon ${activeCards(S)[card.key].name} stunned?`,
             options: [
               { key: 'opt:yes', kind: 'choice', label: 'Summon Stunned' },
               { key: 'opt:no', kind: 'choice', label: 'Keep in Hand' },
@@ -8187,14 +8368,14 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `Recruit: choose a lane for ${CARDS[card.key].name}`,
+            prompt: `Recruit: choose a lane for ${activeCards(S)[card.key].name}`,
             options: laneOptions(S, side, lanes),
             ui: {
               kind: 'boardTarget',
               sourceCardKey: 'recruit',
               sourceType: 'trick',
               canCancel: false,
-              title: `Choose a lane for ${CARDS[card.key].name}`,
+              title: `Choose a lane for ${activeCards(S)[card.key].name}`,
             },
           },
         };
@@ -8215,7 +8396,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   // Primitive 6: Destroy
   destroyTarget(S, t) {
     const side = t.side!;
-    const srcName = (t.trickKey && CARDS[t.trickKey]?.name) || t.src || 'Destroy';
+    const srcName = (t.trickKey && activeCards(S)[t.trickKey]?.name) || t.src || 'Destroy';
     if (t.cond && !evalCondition(S, side, { lane: t.lane, uid: t.uid }, t.cond, t.condVal)) {
       pushThenTasks(S, t);
       return;
@@ -8283,13 +8464,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
                 ...(targetU.origKey ? { origKey: targetU.origKey } : {}),
                 ...(targetU.copiedKey ? { copiedKey: targetU.copiedKey } : {}),
                 atk: snapA,
-                hasAtk: unitHasAtk(targetU),
+                hasAtk: unitHasAtk(targetU, S),
                 hp: Math.max(1, snapH),
                 tmpAtk: 0,
                 pierce: isPiercing(S, ts, tl, targetU),
                 bubble: hasBubble(targetU),
-                lifesteal: hasLifesteal(targetU),
-                ward: getUnitWard(targetU),
+                lifesteal: hasLifesteal(targetU, S),
+                ward: getUnitWard(targetU, S),
                 ...(targetU.cantMultiTarget ? { cantMultiTarget: true } : {}),
                 grantedTraits: targetU.grantedTraits ? [...targetU.grantedTraits] : [],
                 effects: (targetU.effects || []).filter((e) => !e.temporary).map((e) => ({ ...e })),
@@ -8319,7 +8500,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               selfU.hp += snapH;
               pushUnitEffect(selfU, { source: srcName, text: formatStatEffect(snapA, snapH) });
               traceRecordStatDelta(S, side, selfLane, selfU, prevA, prevH, { atkDelta: snapA, hpDelta: snapH });
-              log(S, `${NAME(selfU)} gains +${snapA}|+${snapH}.`);
+              log(S, `${NAME(selfU, S)} gains +${snapA}|+${snapH}.`);
             }
           }
         }
@@ -8365,14 +8546,14 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           S.players[sSide].discard.push({ uid: sig.uid, key: sig.key });
           S.players[sSide].sigils[i] = null;
           emit(S, { k: 'sigilDestroy', side: sSide, slot: i, key: sig.key });
-          log(S, `${CARDS[sig.key].name} is destroyed.`);
-          if (!t.noFinale && CARDS[sig.key].death) {
+          log(S, `${activeCards(S)[sig.key].name} is destroyed.`);
+          if (!t.noFinale && activeCards(S)[sig.key].death) {
             pushSeq(S, [
               {
-                ...CARDS[sig.key].death!,
+                ...activeCards(S)[sig.key].death!,
                 side: sSide,
                 uid: sig.uid,
-                src: CARDS[sig.key].name,
+                src: activeCards(S)[sig.key].name,
                 markedUid: sig.markedUid,
                 storedUnit: sig.storedUnit,
               },
@@ -8397,7 +8578,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     let amt = t.amount ?? 0;
     if (t.healPerDiscardTrick) {
       const trickCount = S.players[side].discard.filter(
-        (c) => c.uid !== t.uid && CARDS[c.key]?.type === 'trick'
+        (c) => c.uid !== t.uid && activeCards(S)[c.key]?.type === 'trick'
       ).length;
       amt = trickCount * t.healPerDiscardTrick;
     }
@@ -8481,7 +8662,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const targets = resolveBroadcastUnits(S, side, t, scope);
     for (const target of targets) {
       target.u.dmgImmuneRound = S.round;
-      log(S, `${NAME(target.u)} cannot take damage this round.`);
+      log(S, `${NAME(target.u, S)} cannot take damage this round.`);
     }
     pushThenTasks(S, t);
   },
@@ -8552,9 +8733,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       if (!uA || !uB) return;
       const atkA = effAtk(S, aSide, uA);
       const atkB = effAtk(S, bSide, uB);
-      log(S, `${NAME(uA)} and ${NAME(uB)} attack each other!`);
+      log(S, `${NAME(uA, S)} and ${NAME(uB, S)} attack each other!`);
       if (atkA > 0) {
-        damageUnit(S, bSide, bLane, atkA, NAME(uA), {
+        damageUnit(S, bSide, bLane, atkA, NAME(uA, S), {
           isCombat: true,
           isAttack: true,
           sourceSide: aSide,
@@ -8564,7 +8745,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         });
       }
       if (atkB > 0) {
-        damageUnit(S, aSide, aLane, atkB, NAME(uB), {
+        damageUnit(S, aSide, aLane, atkB, NAME(uB, S), {
           isCombat: true,
           isAttack: true,
           sourceSide: bSide,
@@ -8680,7 +8861,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const sig = S.players[side].sigils.find((s) => s && s.uid === t.uid);
       if (u && sig) {
         sig.markedUid = u.uid;
-        log(S, `${t.src} marks ${NAME(u)}.`);
+        log(S, `${t.src} marks ${NAME(u, S)}.`);
       }
     }
   },
@@ -8708,7 +8889,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side,
-            prompt: `Dramatic return: choose a lane for ${CARDS[t.storedUnit.key].name}`,
+            prompt: `Dramatic return: choose a lane for ${activeCards(S)[t.storedUnit.key].name}`,
             options: laneOptions(S, side, lanes),
           },
         };
@@ -8720,7 +8901,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         madeBy: t.src || 'Dramatic return',
         exactFrom: t.storedUnit,
         overrideAtk: t.storedUnit!.atk + 3,
-        overrideHp: t.storedUnit!.hp + 4,
+        overrideHp: t.storedUnit!.hp + (S.isV4Preview ? 2 : 4),
         noDrain: true,
       });
     });
@@ -8739,7 +8920,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return {
           ask: {
             side: returnSide,
-            prompt: `Melody: choose a lane to put ${CARDS[t.key].name} back`,
+            prompt: `Melody: choose a lane to put ${activeCards(S)[t.key].name} back`,
             options: laneOptions(S, returnSide, lanes),
           },
         };
@@ -8766,7 +8947,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   hotDogVendorRevive(S, t) {
     const side = t.side!;
     if (!t.key) return;
-    const reviveAtk = t.overrideAtk ?? CARDS[t.key]?.atk ?? 0;
+    const reviveAtk = t.overrideAtk ?? activeCards(S)[t.key]?.atk ?? 0;
     const lane =
       t.lane && canEnterSpecificLane(S, side, t.lane, { isPlay: true, unitAtk: reviveAtk })
         ? t.lane
@@ -8818,20 +8999,52 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const lanes = copyKey ? legalLanes(S, side, copyKey) : [];
     if (!copyKey || !lanes.length) return;
 
-    if (!t.step) {
+    const destroyDupSigil = (): string | null => {
       const sIdx = S.players[side].sigils.findIndex((s) => s && s.uid === t.uid);
-      if (sIdx < 0) return;
+      if (sIdx < 0) return null;
       const sig = S.players[side].sigils[sIdx]!;
+      const sigName = activeCards(S)[sig.key].name;
       S.players[side].discard.push({ uid: sig.uid, key: sig.key });
       S.players[side].sigils[sIdx] = null;
       if (activeTraceListener && activeTraceTaskBuffer) {
         activeTraceTaskBuffer.sigilDestroys.push({ side, key: sig.key, expired: false });
       }
       emit(S, { k: 'sigilDestroy', side, slot: sIdx, key: sig.key });
-      log(S, `${CARDS[sig.key].name} is destroyed to copy ${CARDS[copyKey].name}.`);
+      log(S, `${sigName} is destroyed to copy ${activeCards(S)[copyKey!].name}.`);
+      return sigName;
+    };
+
+    if (S.isV4Preview) {
+      // V4 order: make the copy first, then destroy Duplication station
+      const sIdx = S.players[side].sigils.findIndex((s) => s && s.uid === t.uid);
+      if (sIdx < 0) return;
+      let lane: number | null = t.choice ? parseLaneChoice(t.choice) : null;
+      if (!lane) {
+        if (lanes.length === 1) {
+          lane = lanes[0];
+        } else {
+          return {
+            ask: {
+              side,
+              prompt: `Duplication station: choose a lane for ${activeCards(S)[copyKey].name}`,
+              options: laneOptions(S, side, lanes),
+            },
+          };
+        }
+      }
+      withTraceSummonOrigin('copy', () => {
+        summonUnit(S, side, lane!, copyKey!, { token: true, madeBy: t.src || 'Duplication station', noDrain: true });
+      });
+      destroyDupSigil();
+      return;
+    }
+
+    if (!t.step) {
+      const sigName = destroyDupSigil();
+      if (!sigName) return;
       if (lanes.length === 1) {
         withTraceSummonOrigin('copy', () => {
-          summonUnit(S, side, lanes[0], copyKey!, { token: true, madeBy: t.src || CARDS[sig.key].name, noDrain: true });
+          summonUnit(S, side, lanes[0], copyKey!, { token: true, madeBy: t.src || sigName, noDrain: true });
         });
         return;
       }
@@ -8842,7 +9055,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return {
         ask: {
           side,
-          prompt: `Duplication station: choose a lane for ${CARDS[copyKey].name}`,
+          prompt: `Duplication station: choose a lane for ${activeCards(S)[copyKey].name}`,
           options: laneOptions(S, side, lanes),
         },
       };
@@ -8893,7 +9106,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         stolen.stolenFrom = stolen.stolenFrom ?? opp;
         stolen.stolenFromLane = stolen.stolenFromLane ?? fromLane;
         S.players[side].lanes[dests[0] - 1] = stolen;
-        log(S, `${srcName} takes control of ${NAME(stolen)} in lane ${dests[0]} this round!`);
+        log(S, `${srcName} takes control of ${NAME(stolen, S)} in lane ${dests[0]} this round!`);
         return;
       }
       pushSeq(S, [{ ...t, step: 1, sourceLane: fromLane, choice: undefined, trickKey: undefined }]);
@@ -8908,7 +9121,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return {
         ask: {
           side,
-          prompt: `${srcName}: choose a lane for controlled ${NAME(stolen)}`,
+          prompt: `${srcName}: choose a lane for controlled ${NAME(stolen, S)}`,
           options: laneOptions(S, side, dests),
         },
       };
@@ -8918,7 +9131,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     stolen.stolenFrom = stolen.stolenFrom ?? opp;
     stolen.stolenFromLane = stolen.stolenFromLane ?? fromLane;
     S.players[side].lanes[dest - 1] = stolen;
-    log(S, `${srcName} takes control of ${NAME(stolen)} in lane ${dest} this round!`);
+    log(S, `${srcName} takes control of ${NAME(stolen, S)} in lane ${dest} this round!`);
   },
 
   lookOwnDeckTop(S, t) {
@@ -8929,7 +9142,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const n = Math.min(t.count ?? 3, P.deck.length);
     const top = P.deck.slice(P.deck.length - n).reverse();
     if (!t.choice) {
-      const names = top.map((c, i) => `${i + 1}. ${CARDS[c.key].name}`).join(', ');
+      const names = top.map((c, i) => `${i + 1}. ${activeCards(S)[c.key].name}`).join(', ');
       return {
         ask: {
           side,
@@ -8963,12 +9176,32 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const topSlice = OP.deck.slice(OP.deck.length - n);
     const topToBottom = [...topSlice].reverse(); // index 0 = top of deck (drawn next)
 
-    if (n === 1) {
+    if (S.isV4Preview && t.choice && t.choice.startsWith('reorderTB:')) {
+      const [topPart, botPart = ''] = t.choice.slice('reorderTB:'.length).split('|');
+      const topUids = topPart ? topPart.split(',').map((x) => Number(x)) : [];
+      const botUids = botPart ? botPart.split(',').map((x) => Number(x)) : [];
+      const allUids = [...topUids, ...botUids];
+      const byUid = new Map(topSlice.map((c) => [c.uid, c]));
+      if (allUids.length === n && new Set(allUids).size === n && allUids.every((u) => byUid.has(u))) {
+        OP.deck.splice(OP.deck.length - n, n);
+        const topCards = topUids.map((u) => byUid.get(u)!);
+        const botCards = botUids.map((u) => byUid.get(u)!);
+        if (topCards.length) OP.deck.push(...topCards.reverse());
+        if (botCards.length) OP.deck.unshift(...botCards.reverse());
+        log(
+          S,
+          `${S.players[side].name} places ${topCards.length} card${topCards.length === 1 ? '' : 's'} on top and ${botCards.length} on bottom of ${OP.name}'s deck.`
+        );
+        return;
+      }
+    }
+
+    if (n === 1 && !S.isV4Preview) {
       if (!t.choice) {
         return {
           ask: {
             side,
-            prompt: `Night vision goggles: top of ${OP.name}'s deck is ${CARDS[topToBottom[0].key].name}`,
+            prompt: `Night vision goggles: top of ${OP.name}'s deck is ${activeCards(S)[topToBottom[0].key].name}`,
             options: [{ key: 'opt:ok', kind: 'choice', label: 'Got it' }],
             ui: {
               kind: 'deckPeekView',
@@ -8981,7 +9214,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           },
         };
       }
-      log(S, `Night vision goggles: top of ${OP.name}'s deck is ${CARDS[topToBottom[0].key].name}.`);
+      log(S, `Night vision goggles: top of ${OP.name}'s deck is ${activeCards(S)[topToBottom[0].key].name}.`);
       return;
     }
 
@@ -9014,19 +9247,28 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       return;
     }
 
-    const defaultKey = `reorder:${topToBottom.map((c) => c.uid).join(',')}`;
+    const defaultKey = S.isV4Preview
+      ? `reorderTB:${topToBottom.map((c) => c.uid).join(',')}|`
+      : `reorder:${topToBottom.map((c) => c.uid).join(',')}`;
     return {
       ask: {
         side,
-        prompt: `Night vision goggles: reorder the top ${n} cards of ${OP.name}'s deck`,
+        prompt: S.isV4Preview
+          ? `Night vision goggles: place the top ${n} card${n === 1 ? '' : 's'} of ${OP.name}'s deck on top or bottom`
+          : `Night vision goggles: reorder the top ${n} cards of ${OP.name}'s deck`,
         options: [{ key: defaultKey, kind: 'choice', label: 'Confirm' }],
         ui: {
           kind: 'deckReorder',
           sourceCardKey: 'night_vision_goggles',
           sourceType: 'trick',
           canCancel: false,
-          title: `Reorder top ${n} cards of ${OP.name}'s deck`,
-          subtitle: 'Use the arrows to arrange the cards, then tap Confirm.',
+          ...(S.isV4Preview ? { allowBottom: true } : {}),
+          title: S.isV4Preview
+            ? `Top ${n} card${n === 1 ? '' : 's'} of ${OP.name}'s deck`
+            : `Reorder top ${n} cards of ${OP.name}'s deck`,
+          subtitle: S.isV4Preview
+            ? 'Choose Top or Bottom and arrange the order, then tap Confirm.'
+            : 'Use the arrows to arrange the cards, then tap Confirm.',
           cards: topToBottom.map((c, i) => ({
             uid: c.uid,
             key: c.key,
@@ -9121,6 +9363,15 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
   restoreSpentEggs(S, t) {
     const side = t.side!;
+    if (S.isV4Preview) {
+      const peak = roundPeakEggs(S, side);
+      if (S.eggs[side] !== peak) {
+        S.eggs[side] = peak;
+        log(S, `${t.src} sets ${S.players[side].name}'s ${side === 'B' ? 'eggs' : 'snouts'} to ${peak}.`);
+      }
+      pushThenTasks(S, t);
+      return;
+    }
     const spent = S.eggsSpentThisRound?.[side] || 0;
     if (spent > 0) {
       S.eggs[side] += spent;
@@ -9129,6 +9380,161 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       log(S, `${t.src} restores ${spent} ${side === 'B' ? 'egg' : 'snout'}${spent === 1 ? '' : 's'}!`);
     }
     pushThenTasks(S, t);
+  },
+
+  discardLinkedHandCard(S, t) {
+    const side = t.side!;
+    const P = S.players[side];
+    if (t.linkedHandCardUid == null) return;
+    const idx = P.hand.findIndex((c) => c.uid === t.linkedHandCardUid);
+    if (idx >= 0) {
+      const c = P.hand.splice(idx, 1)[0];
+      discardFrom(S, side, c, 'hand');
+      log(S, `${t.src || 'Scary Red'} Finale discards ${activeCards(S)[originalCardKey(c)].name}.`);
+    }
+  },
+
+  deckPeekKeep(S, t) {
+    const side = t.side!;
+    const P = S.players[side];
+    if (!P.deck.length) return;
+    S.playUndo = null;
+    const topCount = Math.min(t.count ?? 3, P.deck.length);
+    const topCards = P.deck.slice(P.deck.length - topCount).reverse();
+    const srcName = t.src || 'Choose your bird';
+    if (!t.choice) {
+      return {
+        ask: {
+          side,
+          prompt: `${srcName}: choose 1 of the top ${topCount} cards to put in your hand`,
+          options: topCards.map((c) => ({
+            key: `c:${c.uid}`,
+            kind: 'card',
+            uid: c.uid,
+            cardKey: c.key,
+            label: activeCards(S)[c.key].name,
+          })),
+          ui: {
+            kind: 'deckPeekKeep',
+            sourceCardKey: t.sourceCardKey || 'choose_your_bird',
+            sourceType: t.sourceType || 'trick',
+            canCancel: false,
+            title: 'Choose 1 card to put in your hand',
+            subtitle:
+              t.restTo === 'bottom'
+                ? 'The remaining cards go to the bottom of your deck.'
+                : 'The remaining cards shuffle back into your deck.',
+            cards: topCards.map((c) => ({ uid: c.uid, key: c.key, optionKey: `c:${c.uid}` })),
+          },
+        },
+      };
+    }
+    const keepUid = +t.choice.split(':')[1];
+    const slice = P.deck.splice(P.deck.length - topCount, topCount);
+    const keptIdx = slice.findIndex((c) => c.uid === keepUid);
+    const kept = keptIdx >= 0 ? toOriginalCard(slice.splice(keptIdx, 1)[0]) : null;
+    if (kept) {
+      if (P.hand.length < RULES.MAX_HAND) {
+        P.hand.push(kept);
+        emit(S, { k: 'draw', side, uid: kept.uid });
+        log(S, `${srcName} puts ${activeCards(S)[kept.key].name} into ${P.name}'s hand.`);
+      } else {
+        slice.push(kept);
+        log(S, `${P.name}'s hand is full — ${srcName} returns it to the deck.`);
+      }
+    }
+    const rest = slice.map(toOriginalCard);
+    if (t.restTo === 'bottom') {
+      if (rest.length) P.deck.unshift(...rest);
+    } else {
+      if (rest.length) P.deck.push(...rest);
+      shuffle(S, P.deck);
+    }
+  },
+
+  firecrackersV4(S, t) {
+    const side = t.side!;
+    const opp = other(side);
+    const P = S.players[side];
+    S.playUndo = null;
+    const n = t.count ?? 4;
+    let milled = 0;
+    let tricks = 0;
+    for (let i = 0; i < n && P.deck.length > 0; i++) {
+      const c = toOriginalCard(P.deck.pop()!);
+      discardFrom(S, side, c, 'deck');
+      milled++;
+      if (activeCards(S)[c.key]?.type === 'trick') tricks++;
+    }
+    emit(S, { k: 'trick', side, key: t.trickKey || 'firecrackers', target: null });
+    log(S, `Firecrackers discards ${milled} card${milled === 1 ? '' : 's'} (${tricks} Trick${tricks === 1 ? '' : 's'}).`);
+    if (tricks > 0) {
+      const dmg = tricks + extraCardDamage(S, side, t.uid, t.trickDmgBonus ?? 0);
+      const dmgCtx: DamageOpts = {
+        sourceSide: side,
+        sourceLifesteal: t.sourceLifesteal,
+        sourceName: 'Firecrackers',
+        fromEnemyTrick: !!t.fromTrick,
+      };
+      for (const { lane } of unitsOf(S, opp)) {
+        damageUnit(S, opp, lane, dmg, 'Firecrackers', dmgCtx);
+      }
+      damageBase(S, opp, dmg, 'Firecrackers', dmgCtx);
+    }
+    pushThenTasks(S, t);
+  },
+
+  scheduleBeforeCombatThisRound(S, t) {
+    if (!t.deferredTask) return;
+    if (!S.roundBeforeCombatTasks) S.roundBeforeCombatTasks = [];
+    S.roundBeforeCombatTasks.push({
+      ...t.deferredTask,
+      side: t.side,
+      lane: t.lane,
+      uid: t.uid,
+      src: t.src || 'Agent pig',
+      sourceCardKey: t.sourceCardKey || 'agent_pig',
+      sourceType: t.sourceType || 'unit',
+      traceHook: 'beforeCombat',
+    });
+    log(S, `${t.src || 'Agent pig'} will trigger before combat this round.`);
+  },
+
+  darkShamanSteal(S, t) {
+    const side = t.side!;
+    const targetSide = t.targetSide ?? other(side);
+    const snapAtk = t.overrideAtk ?? 1;
+    const snapHp = Math.max(1, t.overrideHp ?? 1);
+    const lanes = legalLanes(S, side, TOKEN_SPECS.pig_1_1, snapAtk);
+    let chosenLane: number | null = t.choice ? parseLaneChoice(t.choice) : null;
+    if (!chosenLane && lanes.length > 1) {
+      return {
+        ask: {
+          side,
+          prompt: `${t.src || 'Dark Shaman'}: choose a lane for the ${snapAtk}|${snapHp} pig`,
+          options: laneOptions(S, side, lanes),
+        },
+      };
+    }
+    if (!chosenLane && lanes.length === 1) chosenLane = lanes[0];
+    if (chosenLane != null) {
+      withTraceSummonOrigin('token', () => {
+        summonUnit(S, side, chosenLane!, TOKEN_SPECS.pig_1_1, {
+          token: true,
+          madeBy: t.src || 'Dark Shaman',
+          overrideAtk: snapAtk,
+          overrideHp: snapHp,
+          noDrain: true,
+        });
+      });
+    }
+    const targetLane =
+      t.targetUid != null
+        ? S.players[targetSide].lanes.findIndex((x) => x && x.uid === t.targetUid) + 1
+        : (t.targetLane ?? 0);
+    if (targetLane >= 1 && targetLane <= RULES.LANES && S.players[targetSide].lanes[targetLane - 1]) {
+      destroyUnit(S, targetSide, targetLane);
+    }
   },
 
   loseOppEggs(S, t) {
@@ -9205,7 +9611,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const side = t.side!;
     const cardKey = t.key || t.sourceCardKey;
     if (!cardKey) return;
-    const d = CARDS[cardKey];
+    const d = activeCards(S)[cardKey];
     if (!d || !d.boost) return;
     const boost = d.boost;
     const srcName = t.src || d.name;
@@ -9213,26 +9619,58 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const canAfford = canAffordExtraCost(S, side, boost.cost);
     const costStr = formatExtraCost(boost.cost, side);
 
-    if (!t.choice && canAfford) {
+    if (!t.choice) {
+      const baseTargets = cardType === 'trick' && d.play ? trickTaskTargets(S, side, d.play) : null;
+      const normalDisabled = baseTargets != null && baseTargets.length === 0;
+      let boostDisabled = !canAfford;
+      if (!boostDisabled && cardType === 'trick') {
+        if (boost.replace) {
+          const boostWardOpts = {
+            reservedEggs: boost.cost.kind === 'resource' ? boost.cost.amount : 0,
+            reservedHp: boost.cost.kind === 'baseDmg' ? boost.cost.amount : 0,
+          };
+          const bt = trickTaskTargets(S, side, boost.task, boostWardOpts);
+          boostDisabled = bt != null && bt.length === 0;
+        } else if (normalDisabled) {
+          boostDisabled = true;
+        }
+      }
+      const enabledOptions: PendingOption[] = [];
+      if (!normalDisabled) enabledOptions.push({ key: 'boost:no', kind: 'choice', label: 'Play Normally' });
+      if (!boostDisabled) enabledOptions.push({ key: 'boost:yes', kind: 'choice', label: `Boost (+${costStr})` });
+      if (!enabledOptions.length) {
+        if (!t.skipQuestCostRecord) {
+          recordQuestOnCardPlay(S, side, t.uid ?? 0, cardType, t.baseCostPaid ?? 0, { onlyCostQuests: true });
+        }
+        return;
+      }
+      const variants = buildBoostCardVariants(d, boost, t.baseCostPaid ?? d.cost, side);
       return {
         ask: {
           side,
-          prompt: `${srcName}: pay Boost (${costStr})?`,
-          options: [
-            { key: 'boost:no', kind: 'choice', label: 'Play Normally' },
-            { key: 'boost:yes', kind: 'choice', label: `Boost (+${costStr})` },
-          ],
+          prompt: `${srcName}: choose variant`,
+          options: enabledOptions,
           ui: {
             kind: 'splitCards',
+            hideHeader: true,
             sourceCardKey: cardKey,
             sourceType: cardType,
-            title: `${srcName} — Boost?`,
-            subtitle: `Optional additional cost: ${costStr}`,
             splitOptions: [
-              { key: 'boost:no', text: boost.normalLabel || 'Play normally (no Boost)' },
+              {
+                key: 'boost:no',
+                text: variants.normal.text,
+                cost: variants.normal.cost,
+                atk: variants.normal.atk,
+                hp: variants.normal.hp,
+                disabled: normalDisabled,
+              },
               {
                 key: 'boost:yes',
-                text: boost.boostLabel ? `Boost (${costStr}): ${boost.boostLabel}` : `Pay Boost (${costStr})`,
+                text: variants.boosted.text,
+                cost: variants.boosted.cost,
+                atk: variants.boosted.atk,
+                hp: variants.boosted.hp,
+                disabled: boostDisabled,
               },
             ],
           },
@@ -9329,7 +9767,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     applyAtkMod(S, 'B', u, { kind: 'add', amount: 1 });
     u.hp += 1;
     pushUnitEffect(u, { source: 'Cloud city', text: '+1|+1' });
-    log(S, `Cloud city gives ${NAME(u)} +1|+1.`);
+    log(S, `Cloud city gives ${NAME(u, S)} +1|+1.`);
     if (uLane > 0) {
       traceRecordStatDelta(S, 'B', uLane, u, prevA, prevH, { atkDelta: 1, hpDelta: 1 });
     }
@@ -9349,11 +9787,55 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     applyQueuedNextUnitBuffsList(S, t.side, u, t.queuedBuffs);
   },
 
+  // V4 Copypig Step 2 ("In order to play this, gain the ability of a different target pig.")
+  playCostCopyOwn(S, t) {
+    const side = t.side!;
+    const srcName = t.src || 'Copypig';
+    const excludeCardKey = t.sourceCardKey || 'copypig';
+    const opts = scopeOptions(S, side, 'otherOwnUnit', {
+      excludeUid: t.uid,
+      excludeCardKey,
+      fromTrick: false,
+      checkWard: false,
+    });
+    if (!opts.length) return;
+    if (!t.choice) {
+      return {
+        ask: {
+          side,
+          prompt: `${srcName}: choose a pig to copy`,
+          options: opts,
+        },
+      };
+    }
+    const parts = t.choice.split(':');
+    if (parts[0] !== 'u') return;
+    const ts = parts[1] as Side;
+    const tl = +parts[2];
+    const u = S.players[ts].lanes[tl - 1];
+    if (!u) return;
+    const effKey = unitEffKey(u);
+    const tw = getUnitWard(u, S);
+    const copiedTraits = {
+      pierce: !!activeCards(S)[effKey]?.piercing || !!u.pierce,
+      bubble: hasBubble(u),
+      lifesteal: hasLifesteal(u, S),
+      ward: tw ? { ...tw } : undefined,
+      grantedTraits: u.grantedTraits?.length ? [...u.grantedTraits] : undefined,
+      tmpTraits: u.tmpTraits?.length ? [...u.tmpTraits] : undefined,
+    };
+    const pendingComplete = [...S.stack].reverse().find((x) => x.t === 'completePlayUnit' && x.card?.uid === t.uid);
+    if (pendingComplete) {
+      pendingComplete.copiedKey = effKey;
+      pendingComplete.copiedTraits = copiedTraits;
+    }
+  },
+
   // Section B.2 Step 3 -> 4 -> 5 for Units with additional play costs ("In order to play this...")
   completePlayUnit(S, t) {
     const side = t.side!;
     const card = t.card!;
-    const d = CARDS[card.key];
+    const d = activeCards(S)[card.key];
     const P = S.players[side];
     const lanes = legalLanes(S, side, card.key);
     if (!lanes.length) {
@@ -9366,6 +9848,8 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     let lane: number;
     if (t.choice) {
       lane = parseLaneChoice(t.choice);
+    } else if (t.preferredLane != null && lanes.includes(t.preferredLane)) {
+      lane = t.preferredLane;
     } else if (lanes.length === 1) {
       lane = lanes[0];
     } else {
@@ -9390,6 +9874,21 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const newUnit = mkUnit(S, card.key, { uid: card.uid });
     newUnit.playedFromHand = true;
     newUnit.playedRound = S.round;
+    if (t.copiedKey) {
+      const td = activeCards(S)[t.copiedKey];
+      newUnit.copiedKey = t.copiedKey;
+      if (t.copiedTraits?.pierce) newUnit.pierce = true;
+      if (t.copiedTraits?.bubble) newUnit.bubble = true;
+      if (t.copiedTraits?.lifesteal) newUnit.lifesteal = true;
+      if (t.copiedTraits?.ward) newUnit.ward = { ...t.copiedTraits.ward };
+      if (t.copiedTraits?.grantedTraits?.length) newUnit.grantedTraits = [...t.copiedTraits.grantedTraits];
+      if (t.copiedTraits?.tmpTraits?.length) newUnit.tmpTraits = [...t.copiedTraits.tmpTraits];
+      pushUnitEffect(newUnit, {
+        source: d.name,
+        text: td?.text ? `Gained ${td.name}: ${td.text}` : `Gained ${td?.name || t.copiedKey}'s ability`,
+      });
+      log(S, `${d.name} gains the ability of ${td?.name || t.copiedKey}.`);
+    }
     P.lanes[lane - 1] = newUnit;
     emitUnitEnter(S, side, lane, newUnit, false);
     const queuedNextBuffs = consumeQueuedNextUnitBuffs(S, side);
@@ -9421,15 +9920,17 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
 
     const nextTasks: Task[] = [];
     // Step 4: Card's Purple on-play abilities (Play:, Boost, Surge, Scout:, Chain:)
+    const effectivePlayKey = newUnit.copiedKey && newUnit.copiedKey !== card.key ? newUnit.copiedKey : card.key;
     nextTasks.push(
       ...buildPurpleOnPlayTasks(S, {
         side,
-        cardKey: card.key,
+        cardKey: effectivePlayKey,
         uid: card.uid,
         lane,
         cardType: 'unit',
         priorPlayed: t.priorPlayedThisRound ?? Math.max(0, (S.playedFromHandThisRound?.[side] ?? 1) - 1),
         spentResource: t.spentResource ?? 0,
+        srcOverride: newUnit.copiedKey ? d.name : undefined,
       })
     );
     // Step 5: All queued Step 2 triggers + Step 3 on-play triggers in B.3.2 priority order
@@ -9462,7 +9963,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   completePlayTrick(S, t) {
     const side = t.side!;
     const card = t.card!;
-    const d = CARDS[card.key];
+    const d = activeCards(S)[card.key];
     const P = S.players[side];
 
     // B.1.3b: Trigger "When React begins" once committed, before initiating Trick resolves
@@ -9736,6 +10237,10 @@ function startCombat(S: GameState, initiator?: Side) {
   const tasks: Task[] = [];
   // Rule 3: Before Combat effects trigger before Combat lanes (units by lane/enteredSeq, then sigils by enteredSeq)
   tasks.push(...collectBoardTriggers(S, 'beforeCombat'));
+  if (S.roundBeforeCombatTasks?.length) {
+    tasks.push(...S.roundBeforeCombatTasks);
+    S.roundBeforeCombatTasks = [];
+  }
   if (S.reverseCombatRound === S.round) {
     for (let l = RULES.LANES; l >= 1; l--) tasks.push({ t: 'combatLane', lane: l });
   } else {
@@ -9766,7 +10271,7 @@ function canPickModalChoice(S: GameState, side: Side, sub: TaskSpec, parent: Tas
   }
   if (sub.t === 'makeToken' && sub.spec) {
     const targetSide = sub.owner === 'opp' ? opp : side;
-    const res = resolveTokenForSide(sub.spec, targetSide);
+    const res = resolveTokenForSide(sub.spec, targetSide, S);
     return legalLanes(S, targetSide, res.key, res.overrideAtk).length > 0;
   }
   return true;
@@ -9809,7 +10314,7 @@ function restorePlayUndo(S: GameState) {
 function enrichPendingUi(S: GameState, t: Task, ask: PendingPrompt): PendingUiSpec {
   const undoable = Boolean(S.playUndo && S.playUndo.side === ask.side);
   const srcKey = ask.ui?.sourceCardKey || t.sourceCardKey || t.trickKey;
-  const srcType = ask.ui?.sourceType || t.sourceType || (srcKey && CARDS[srcKey]?.type) || undefined;
+  const srcType = ask.ui?.sourceType || t.sourceType || (srcKey && activeCards(S)[srcKey]?.type) || undefined;
   if (ask.ui) {
     return {
       ...ask.ui,
@@ -9854,7 +10359,7 @@ function drain(S: GameState) {
     const beforeSnap = captureBoardSnap(S);
     const beforeEvId = S.evNext;
     const tracing = activeTraceListener !== null;
-    const prevUnits = tracing ? captureTraceUnits(beforeSnap) : undefined;
+    const prevUnits = tracing ? captureTraceUnits(beforeSnap, S) : undefined;
     const prevEggs = tracing ? { B: S.eggs.B, P: S.eggs.P } : undefined;
     const prevNextEggs = tracing ? { B: S.nextRoundEggs.B, P: S.nextRoundEggs.P } : undefined;
     const prevTaskSrc = activeTraceTaskSrc;
@@ -9875,7 +10380,8 @@ function drain(S: GameState) {
       const shouldAutoPickSingle =
         r.ask.options.length === 1 &&
         ui.kind !== 'deckPeekView' &&
-        ui.kind !== 'deckReorder';
+        ui.kind !== 'deckReorder' &&
+        !(ui.kind === 'splitCards' && ui.hideHeader);
       if (shouldAutoPickSingle) {
         t.choice = r.ask.options[0].key;
         S.stack.push(t);
@@ -9945,7 +10451,7 @@ function drain(S: GameState) {
             kind: 'effect',
             taskType: t.t,
             side: t.side,
-            src: t.traceSrc || t.src || (t.sourceCardKey ? CARDS[t.sourceCardKey]?.name : undefined),
+            src: t.traceSrc || t.src || (t.sourceCardKey ? activeCards(S)[t.sourceCardKey]?.name : undefined),
             events: taskEvents,
             prevBaseHp: beforeSnap.baseHp,
             prevUnits,
@@ -10025,7 +10531,7 @@ function drain(S: GameState) {
             kind: 'effect',
             taskType: t.t,
             side: t.side,
-            src: t.traceSrc || t.src || (t.sourceCardKey ? CARDS[t.sourceCardKey]?.name : undefined),
+            src: t.traceSrc || t.src || (t.sourceCardKey ? activeCards(S)[t.sourceCardKey]?.name : undefined),
             events: taskEvents,
             prevBaseHp: beforeSnap.baseHp,
             prevUnits,
@@ -10067,7 +10573,7 @@ function trickTaskTargets(
               ? spec.halfRoundUp
                 ? Math.ceil(effAtk(S, side, x.u) / 2)
                 : effAtk(S, side, x.u)
-              : (CARDS[x.u.key]?.atk ?? 0);
+              : (activeCards(S)[x.u.key]?.atk ?? 0);
         return legalLanes(S, side, x.u.key, copyAtk).length > 0;
       })
       .map((x) => unitKey(side, x.lane));
@@ -10111,7 +10617,7 @@ function trickTargets(
   key: string,
   wardOpts?: { excludeHandUid?: number; reservedEggs?: number; reservedHp?: number }
 ): string[] | null {
-  const d = CARDS[key];
+  const d = activeCards(S)[key];
   if (!d || d.type !== 'trick') return null;
   // Tricks with Boost open the Boost modal before targeting
   if (d.boost) return null;
@@ -10142,7 +10648,7 @@ function canPlayUnitInReact(S: GameState, side: Side): boolean {
   if (allow && allow.round === S.round && allow.count > 0) return true;
   if (
     S.portalTechUsedRound?.[side] !== S.round &&
-    unitsOf(S, side).some((x) => unitDef(x.u)?.allowReactUnitPassive)
+    unitsOf(S, side).some((x) => unitDef(x.u, S)?.allowReactUnitPassive)
   ) {
     return true;
   }
@@ -10163,11 +10669,12 @@ function playCheck(
   targetWardCosts?: Record<string, string>;
   castAnywhere?: boolean;
 } {
-  const d = CARDS[card.key];
+  const d = activeCards(S)[card.key];
   const P = S.players[side];
   const opp = other(side);
   const cost = costOf(S, side, card);
   if (card.noPlayRound === S.round) return { ok: false, cost };
+  if (isHandCardLocked(S, side, card.uid)) return { ok: false, cost };
   // R2-Egg2 card cap
   const cap = S.roundCardCap?.[side];
   if (cap != null && (S.playedThisRound?.[side] ?? 0) >= cap) return { ok: false, cost };
@@ -10182,6 +10689,9 @@ function playCheck(
   if (d.playCostDiscard && P.hand.length < 1 + d.playCostDiscard) return { ok: false, cost };
   if (d.playCostOwnDmg && !P.lanes.some(Boolean)) return { ok: false, cost };
   if (d.playCostDestroyOwn && unitsOf(S, side).length < d.playCostDestroyOwn) return { ok: false, cost };
+  if (d.playCostCopyOwn && !unitsOf(S, side).some((x) => x.u.key !== card.key && unitEffKey(x.u) !== card.key)) {
+    return { ok: false, cost };
+  }
 
   if (d.type === 'unit') {
     const lanes = legalLanes(S, side, card.key);
@@ -10245,27 +10755,27 @@ function playCheck(
     if (!pt) return null;
     if (pt.t === 'dramaticEntrance') return { key: TOKEN_SPECS.bird_1_1, atk: 1 };
     if (pt.t === 'makeToken' && pt.owner !== 'opp' && pt.spec) {
-      const res = resolveTokenForSide(pt.spec, side);
-      return { key: res.key, atk: res.overrideAtk ?? CARDS[res.key]?.atk ?? 0 };
+      const res = resolveTokenForSide(pt.spec, side, S);
+      return { key: res.key, atk: res.overrideAtk ?? activeCards(S)[res.key]?.atk ?? 0 };
     }
     if (pt.t === 'token' && pt.spec) {
-      const res = resolveTokenForSide(pt.spec, side);
-      return { key: res.key, atk: res.overrideAtk ?? CARDS[res.key]?.atk ?? 0 };
+      const res = resolveTokenForSide(pt.spec, side, S);
+      return { key: res.key, atk: res.overrideAtk ?? activeCards(S)[res.key]?.atk ?? 0 };
     }
     return null;
   };
-  if (d.needs === 'ownDiscardUnit' && !P.discard.some((c) => CARDS[c.key]?.type === 'unit' && legalLanes(S, side, c.key).length > 0)) {
+  if (d.needs === 'ownDiscardUnit' && !P.discard.some((c) => activeCards(S)[c.key]?.type === 'unit' && legalLanes(S, side, c.key).length > 0)) {
     return { ok: false, cost };
   }
   if (
     d.needs === 'ownDiscardUnitMax4' &&
-    !P.discard.some((c) => CARDS[c.key]?.type === 'unit' && CARDS[c.key].cost <= 4 && legalLanes(S, side, c.key).length > 0)
+    !P.discard.some((c) => activeCards(S)[c.key]?.type === 'unit' && activeCards(S)[c.key].cost <= 4 && legalLanes(S, side, c.key).length > 0)
   ) {
     return { ok: false, cost };
   }
   if (d.needs === 'ownDiscardCosts12') {
-    const c1 = P.discard.filter((c) => CARDS[c.key]?.type === 'unit' && CARDS[c.key].cost === 1);
-    const c2 = P.discard.filter((c) => CARDS[c.key]?.type === 'unit' && CARDS[c.key].cost === 2);
+    const c1 = P.discard.filter((c) => activeCards(S)[c.key]?.type === 'unit' && activeCards(S)[c.key].cost === 1);
+    const c2 = P.discard.filter((c) => activeCards(S)[c.key]?.type === 'unit' && activeCards(S)[c.key].cost === 2);
     const pairable = c1.some((a) => {
       const la = legalLanes(S, side, a.key);
       if (!la.length) return false;
@@ -10340,7 +10850,7 @@ function playCheck(
 }
 function reactEligible(S: GameState, side: Side): boolean {
   const allowUnit = canPlayUnitInReact(S, side);
-  return S.players[side].hand.some((c) => !CARDS[c.key].noReact && (allowUnit || CARDS[c.key].type !== 'unit') && playCheck(S, side, c).ok);
+  return S.players[side].hand.some((c) => !activeCards(S)[c.key].noReact && (allowUnit || activeCards(S)[c.key].type !== 'unit') && playCheck(S, side, c).ok);
 }
 export function playInfo(
   S: GameState,
@@ -10358,8 +10868,8 @@ export function playInfo(
   if (S.winner || (S.phase !== 'play' && S.phase !== 'react') || S.pending || S.turn !== side || S.passed[side]) return { ok: false };
   const r = playCheck(S, side, card);
   if (S.phase === 'react') {
-    if (CARDS[card.key].noReact) return { ok: false, cost: r.cost };
-    if (CARDS[card.key].type === 'unit' && !canPlayUnitInReact(S, side)) return { ok: false, cost: r.cost };
+    if (activeCards(S)[card.key].noReact) return { ok: false, cost: r.cost };
+    if (activeCards(S)[card.key].type === 'unit' && !canPlayUnitInReact(S, side)) return { ok: false, cost: r.cost };
   }
   return r;
 }
@@ -10472,6 +10982,22 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
         validChoice = true;
       }
     }
+    if (
+      !validChoice &&
+      S.pending.ui?.kind === 'deckReorder' &&
+      S.pending.ui.allowBottom &&
+      a.key?.startsWith('reorderTB:') &&
+      S.pending.ui.cards
+    ) {
+      const [topPart, botPart = ''] = a.key.slice('reorderTB:'.length).split('|');
+      const topUids = topPart ? topPart.split(',').map((x) => Number(x)) : [];
+      const botUids = botPart ? botPart.split(',').map((x) => Number(x)) : [];
+      const allUids = [...topUids, ...botUids];
+      const expected = new Set(S.pending.ui.cards.map((c) => c.uid));
+      if (allUids.length === expected.size && new Set(allUids).size === expected.size && allUids.every((u) => expected.has(u))) {
+        validChoice = true;
+      }
+    }
     if (!validChoice) return err('Invalid choice.');
     S.stack[S.stack.length - 1].choice = a.key;
     S.pending = null;
@@ -10495,7 +11021,7 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
     }
     if (a.type !== 'play') return err('Enter React or skip to combat first.');
     const c = S.players[side].hand.find((x) => x.uid === Number(a.uid));
-    if (!c || CARDS[c.key].noReact || (CARDS[c.key].type === 'unit' && !canPlayUnitInReact(S, side)) || !playCheck(S, side, c).ok) {
+    if (!c || activeCards(S)[c.key].noReact || (activeCards(S)[c.key].type === 'unit' && !canPlayUnitInReact(S, side)) || !playCheck(S, side, c).ok) {
       return err('You can only play eligible Tricks and Sigils in React.');
     }
     enterReact(S, side);
@@ -10525,7 +11051,7 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
     if (!canUseSigil(S, side, slot)) return err('You cannot activate that Sigil right now.');
     const P = S.players[side];
     const s = P.sigils[slot]!;
-    const d = CARDS[s.key];
+    const d = activeCards(S)[s.key];
     const useSpec = d.use!;
     capturePlayUndo(S, side);
     if (s.usedRound !== S.round) {
@@ -10584,7 +11110,7 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
     const card = P.hand[idx];
     const info = playInfo(S, side, card);
     if (!info.ok || info.cost == null) return err('You cannot play that card right now.');
-    const d = CARDS[card.key];
+    const d = activeCards(S)[card.key];
     const hasCostStep = hasPlayCost(d);
     const lane = Number(a.lane);
     if (d.type === 'unit' && !hasCostStep && (!info.lanes || !info.lanes.includes(lane))) return err('Choose a legal lane.');
@@ -10668,7 +11194,7 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
     if (S.phase === 'react' && d.type === 'unit') {
       if (S.reactUnitAllowed?.[side]?.round === S.round && S.reactUnitAllowed[side].count > 0) {
         S.reactUnitAllowed[side].count--;
-      } else if (unitsOf(S, side).some((x) => unitDef(x.u)?.allowReactUnitPassive)) {
+      } else if (unitsOf(S, side).some((x) => unitDef(x.u, S)?.allowReactUnitPassive)) {
         if (!S.portalTechUsedRound) S.portalTechUsedRound = { B: 0, P: 0 };
         S.portalTechUsedRound[side] = S.round;
       }
@@ -10726,8 +11252,26 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
           forCardKey: card.key,
         });
       }
+      if (d.playCostCopyOwn) {
+        tasks.push({
+          t: 'playCostCopyOwn',
+          side,
+          uid: card.uid,
+          sourceCardKey: card.key,
+          src: d.name,
+        });
+      }
       if (d.type === 'unit') {
-        tasks.push({ t: 'completePlayUnit', side, card, spentResource, priorPlayedThisRound: priorPlayed, startingReactNow, paladinHeal });
+        tasks.push({
+          t: 'completePlayUnit',
+          side,
+          card,
+          spentResource,
+          priorPlayedThisRound: priorPlayed,
+          startingReactNow,
+          paladinHeal,
+          preferredLane: Number.isInteger(lane) && lane >= 1 && lane <= RULES.LANES ? lane : undefined,
+        });
       } else {
         const trickBonus = S.nextTrickDmgBonus?.[side] || 0;
         if (S.nextTrickDmgBonus) S.nextTrickDmgBonus[side] = 0;
@@ -10931,22 +11475,22 @@ export function view(S: GameState, side: Side): PlayerView {
   const en = S.players[op];
   const uv = (s: Side, l: number, u: UnitInstance | null): UnitView | null => {
     if (!u) return null;
-    const uWard = getUnitWard(u);
+    const uWard = getUnitWard(u, S);
     return {
       uid: u.uid,
       key: u.key,
       atk: Math.max(0, effAtk(S, s, u)),
-      baseAtk: CARDS[u.key].atk ?? 0,
-      hasAtk: unitHasAtk(u),
+      baseAtk: activeCards(S)[u.key].atk ?? 0,
+      hasAtk: unitHasAtk(u, S),
       hp: Math.max(0, effHp(S, s, u)),
-      baseHp: CARDS[u.key].hp ?? 1,
+      baseHp: activeCards(S)[u.key].hp ?? 1,
       shielded: isShielded(S, s, u),
       pierce: isPiercing(S, s, l, u),
       guard: isGuard(u, S, s),
-      repel: isRepel(u),
-      repelActive: isRepel(u) && u.playedRound === S.round,
+      repel: isRepel(u, S),
+      repelActive: isRepel(u, S) && u.playedRound === S.round,
       bubble: hasBubble(u),
-      lifesteal: hasLifesteal(u),
+      lifesteal: hasLifesteal(u, S),
       ward: uWard ?? null,
       ...(uWard ? { wardLabel: formatWardBadge(uWard) } : {}),
       stunned: isStunned(S, u),
@@ -10961,7 +11505,7 @@ export function view(S: GameState, side: Side): PlayerView {
   const sig = (P: PlayerState, isMe: boolean): (SigilView | null)[] =>
     P.sigils.map((s, idx) => {
       if (!s) return null;
-      const useSpec = CARDS[s.key]?.use;
+      const useSpec = activeCards(S)[s.key]?.use;
       const maxUses = useSpec ? (useSpec.usesPerRound ?? 1) : 0;
       const used = s.usedRound === S.round ? (s.usesThisRound ?? 0) : 0;
       return {
@@ -11003,6 +11547,7 @@ export function view(S: GameState, side: Side): PlayerView {
     reactStarted: !!S.reactStarted,
     musicSeed: S.musicSeed,
     reactCount: S.reactCount || 0,
+    isV4Preview: Boolean(S.isV4Preview),
     me: {
       name: me.name,
       hp: me.hp,
@@ -11015,11 +11560,12 @@ export function view(S: GameState, side: Side): PlayerView {
         const i = playInfo(S, side, c);
         const entry = S.phase === 'reactEntry' && S.turn === side && !S.winner;
         const rc =
-          entry && !CARDS[c.key].noReact && (canPlayUnitInReact(S, side) || CARDS[c.key].type !== 'unit')
+          entry && !activeCards(S)[c.key].noReact && (canPlayUnitInReact(S, side) || activeCards(S)[c.key].type !== 'unit')
             ? playCheck(S, side, c)
             : null;
         const recalledThisRound = c.noPlayRound === S.round;
-        const okPlay = recalledThisRound ? false : entry ? !!rc?.ok : !!i.ok;
+        const locked = isHandCardLocked(S, side, c.uid);
+        const okPlay = recalledThisRound || locked ? false : entry ? !!rc?.ok : !!i.ok;
         const meta = entry ? rc : i;
         return {
           uid: c.uid,
@@ -11027,6 +11573,7 @@ export function view(S: GameState, side: Side): PlayerView {
           cost: meta?.cost ?? i.cost ?? costOf(S, side, c),
           ok: okPlay,
           ...(recalledThisRound ? { recalledThisRound: true } : {}),
+          ...(locked ? { locked: true } : {}),
           lanes: okPlay && meta?.lanes ? meta.lanes : null,
           sigilSlots: okPlay && meta?.sigilSlots ? meta.sigilSlots : null,
           targets: okPlay && meta?.targets ? meta.targets : null,

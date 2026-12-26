@@ -1,4 +1,13 @@
 import { COLLECTIBLE_CARD_KEYS, publicCards, type CardType, type PublicCard, type Rarity, type Side } from './cards';
+import {
+  V4_PREVIEW_NEW_CARDS,
+  V4_PREVIEW_OVERRIDES,
+  getDisplayPublicCards,
+  isCardRemovedInPreview,
+  isPreviewOnlyCard,
+  type CardDefinition,
+  type V4CardOverride,
+} from '../data/v4PreviewOverrides';
 import { DECKS } from './decks';
 
 export type DeckFormat = 'normal' | 'singleton';
@@ -61,6 +70,8 @@ export interface DeckValidation {
   total: number;
   errors: string[];
   statusLabel: string;
+  removedCards?: string[];
+  previewOnlyCards?: string[];
 }
 
 export interface CostDistribution {
@@ -338,20 +349,56 @@ export function toggleDeckFormatWithBackup(
   };
 }
 
+export interface ValidateDeckOptions {
+  isV4Preview?: boolean;
+  overridesMap?: Record<string, V4CardOverride>;
+  newCardsMap?: Record<string, CardDefinition>;
+}
+
 export function validateDeckList(
   side: Side,
   list: [string, number][],
   cardMap: Record<string, PublicCard> = defaultCards(),
-  format: DeckFormat = 'normal'
+  format: DeckFormat = 'normal',
+  options?: ValidateDeckOptions
 ): DeckValidation {
   const { minSize, maxSize, maxCopies } = getDeckRules(format);
+  const isV4Preview = Boolean(options?.isV4Preview);
+  const overridesMap = options?.overridesMap ?? V4_PREVIEW_OVERRIDES;
+  const newCardsMap = options?.newCardsMap ?? V4_PREVIEW_NEW_CARDS;
+  const displayMap =
+    cardMap === defaultCards() || options?.overridesMap || options?.newCardsMap
+      ? getDisplayPublicCards(isV4Preview, overridesMap, newCardsMap)
+      : getDisplayPublicCards(isV4Preview);
+
   const errors: string[] = [];
+  const removedCards: string[] = [];
+  const previewOnlyCards: string[] = [];
   let total = 0;
   let hasCopyOverflow = false;
   const seen = new Map<string, number>();
 
   for (const [key, qty] of list) {
-    const card = cardMap[key];
+    const isRemoved = isCardRemovedInPreview(key, isV4Preview, overridesMap);
+    const isPreviewOnly = !isV4Preview && isPreviewOnlyCard(key, newCardsMap);
+    const card = cardMap[key] ?? displayMap[key];
+
+    if (isRemoved) {
+      if (!removedCards.includes(key)) removedCards.push(key);
+      const label = card?.name || key;
+      errors.push(`${label} was removed in Version 4 Pre-Release. Swap it out to play.`);
+      if (Number.isInteger(qty) && qty >= 1) total += qty;
+      continue;
+    }
+
+    if (isPreviewOnly) {
+      if (!previewOnlyCards.includes(key)) previewOnlyCards.push(key);
+      const label = card?.name || key;
+      errors.push(`${label} is Pre-Release only. Swap it out or turn Version 4 Pre-Release ON.`);
+      if (Number.isInteger(qty) && qty >= 1) total += qty;
+      continue;
+    }
+
     if (!card || card.token) {
       errors.push(`Unknown or non-collectible card: ${key}`);
       continue;
@@ -385,7 +432,11 @@ export function validateDeckList(
 
   const valid = errors.length === 0;
   let statusLabel = 'Ready';
-  if (hasCopyOverflow) {
+  if (removedCards.length > 0) {
+    statusLabel = 'Removed card';
+  } else if (previewOnlyCards.length > 0) {
+    statusLabel = 'Pre-Release only';
+  } else if (hasCopyOverflow) {
     statusLabel = maxCopies === 1 ? 'Max 1 copy each' : `Max ${maxCopies} copies`;
   } else if (total < minSize) {
     statusLabel = `Need ${minSize - total} more`;
@@ -395,7 +446,14 @@ export function validateDeckList(
     statusLabel = 'Invalid cards';
   }
 
-  return { valid, total, errors, statusLabel };
+  return {
+    valid,
+    total,
+    errors,
+    statusLabel,
+    ...(removedCards.length ? { removedCards } : {}),
+    ...(previewOnlyCards.length ? { previewOnlyCards } : {}),
+  };
 }
 
 export function addCardToDeck(
@@ -484,10 +542,10 @@ export function filterCollectionCards(
   const raritySet = filters.rarities.length > 0 ? new Set(filters.rarities) : null;
   const costSet = filters.costs.length > 0 ? new Set(filters.costs) : null;
 
-  return COLLECTIBLE_CARD_KEYS
-    .map((key) => ({ key, card: cardMap[key] }))
+  return Object.entries(cardMap)
+    .map(([key, card]) => ({ key, card }))
     .filter(({ card }) => {
-      if (!card || card.side !== side) return false;
+      if (!card || card.token || card.side !== side) return false;
       if (typeSet && !typeSet.has(card.type)) return false;
       if (raritySet && !raritySet.has(card.rarity)) return false;
       if (costSet) {

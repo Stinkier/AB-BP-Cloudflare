@@ -120,12 +120,14 @@ export interface ReplayData {
   readonly endReason: GameState['endReason'];
   readonly winCause?: ReplayWinCause;
   readonly totalRounds: number;
+  readonly isV4Preview?: boolean;
   readonly steps: readonly ReplayStep[];
 }
 
 export interface ReplayRecorderMeta {
   readonly format: ReplayFormat;
   readonly vsBot: boolean;
+  readonly isV4Preview?: boolean;
   readonly now?: number;
 }
 
@@ -141,6 +143,7 @@ export interface ReplayRecorderState {
   endReason: GameState['endReason'];
   winCause?: ReplayWinCause;
   totalRounds: number;
+  isV4Preview?: boolean;
   undoCheckpoint: number | null;
   steps: ReplayStep[];
 }

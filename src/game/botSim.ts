@@ -1,4 +1,7 @@
-import { CARDS, TOKEN_SPECS, normalizeChainSpec, type Side, type SigilType, type TaskSpec, type WardSpec } from './cards';
+import { TOKEN_SPECS, normalizeChainSpec, type CardDef, type Side, type SigilType, type TaskSpec, type WardSpec } from './cards';
+import { getActiveCatalog } from '../data/v4PreviewOverrides';
+
+const activeCards = (ctx?: { isV4Preview?: boolean } | null): Record<string, CardDef> => getActiveCatalog(Boolean(ctx?.isV4Preview));
 import { evalLayer1Atk, other, RULES, type AtkMod, type HandCardView, type PlayerView, type UnitView } from './engine';
 
 export interface SimUnit {
@@ -67,6 +70,7 @@ export interface SimState {
   nextSeq: number;
   nextUid: number;
   winner: Side | 'draw' | null;
+  isV4Preview?: boolean;
 }
 
 export type SimAction =
@@ -108,7 +112,7 @@ export function simPassiveBonus(
   if (side === 'B' && simHasSigil(st, 'B', 'energize')) addPassiveAtk(3);
   for (const s of st.sigils[side]) {
     if (!s) continue;
-    const aura = CARDS[s.key]?.passiveAura;
+    const aura = activeCards(st)[s.key]?.passiveAura;
     if (aura) {
       if (aura.atk) addPassiveAtk(aura.atk);
       if (aura.hp) hp += aura.hp;
@@ -116,7 +120,7 @@ export function simPassiveBonus(
   }
   for (const s of st.sigils[opp]) {
     if (!s) continue;
-    const eAura = CARDS[s.key]?.enemyPassiveAura;
+    const eAura = activeCards(st)[s.key]?.enemyPassiveAura;
     if (eAura) {
       if (eAura.atk) addPassiveAtk(eAura.atk);
       if (eAura.hp) hp += eAura.hp;
@@ -129,7 +133,7 @@ export function simPassiveBonus(
     if (ally.key === 'samba_bird' && uIdx >= 0 && isToRight) {
       addPassiveAtk(2);
     }
-    const aura = CARDS[ally.key]?.passiveAura;
+    const aura = activeCards(st)[ally.key]?.passiveAura;
     if (!aura) return;
     if (aura.includeSelf === false && ally.uid === u.uid) return;
     if (aura.atk) addPassiveAtk(aura.atk);
@@ -137,7 +141,7 @@ export function simPassiveBonus(
   });
   st.lanes[opp].forEach((enemy, eIdx) => {
     if (!enemy) return;
-    const ed = CARDS[enemy.key];
+    const ed = activeCards(st)[enemy.key];
     if (ed?.enemyPassiveAura) {
       if (ed.enemyPassiveAura.atk) addPassiveAtk(ed.enemyPassiveAura.atk);
       if (ed.enemyPassiveAura.hp) hp += ed.enemyPassiveAura.hp;
@@ -155,8 +159,10 @@ function viewPassiveBonus(
   lanes: (UnitView | null)[],
   u: UnitView,
   oppSigils: ({ key: string; cd: number | '∞'; sigilType: SigilType } | null)[] = [],
-  oppLanes: (UnitView | null)[] = []
+  oppLanes: (UnitView | null)[] = [],
+  isV4Preview = false
 ): { atk: number; posAtk: number; negAtk: number; hp: number } {
+  const cards = activeCards({ isV4Preview });
   let posAtk = 0;
   let negAtk = 0;
   let hp = 0;
@@ -167,7 +173,7 @@ function viewPassiveBonus(
   if (side === 'B' && sigils.some((s) => s && s.key === 'energize')) addPassiveAtk(3);
   for (const s of sigils) {
     if (!s) continue;
-    const aura = CARDS[s.key]?.passiveAura;
+    const aura = cards[s.key]?.passiveAura;
     if (aura) {
       if (aura.atk) addPassiveAtk(aura.atk);
       if (aura.hp) hp += aura.hp;
@@ -175,7 +181,7 @@ function viewPassiveBonus(
   }
   for (const s of oppSigils) {
     if (!s) continue;
-    const eAura = CARDS[s.key]?.enemyPassiveAura;
+    const eAura = cards[s.key]?.enemyPassiveAura;
     if (eAura) {
       if (eAura.atk) addPassiveAtk(eAura.atk);
       if (eAura.hp) hp += eAura.hp;
@@ -188,7 +194,7 @@ function viewPassiveBonus(
     if (ally.key === 'samba_bird' && uIdx >= 0 && isToRight) {
       addPassiveAtk(2);
     }
-    const aura = CARDS[ally.key]?.passiveAura;
+    const aura = cards[ally.key]?.passiveAura;
     if (!aura) return;
     if (aura.includeSelf === false && ally.uid === u.uid) return;
     if (aura.atk) addPassiveAtk(aura.atk);
@@ -196,7 +202,7 @@ function viewPassiveBonus(
   });
   oppLanes.forEach((enemy, eIdx) => {
     if (!enemy) return;
-    const ed = CARDS[enemy.key];
+    const ed = cards[enemy.key];
     if (ed?.enemyPassiveAura) {
       if (ed.enemyPassiveAura.atk) addPassiveAtk(ed.enemyPassiveAura.atk);
       if (ed.enemyPassiveAura.hp) hp += ed.enemyPassiveAura.hp;
@@ -255,7 +261,10 @@ export function simEffAtk(st: SimState, side: Side, u: SimUnit): number {
     return Math.max(0, simEffHp(st, side, u));
   }
   const pb = simPassiveBonus(st, side, u);
-  return Math.max(0, simEvalLayer1Atk(u, pb.posAtk) + pb.posAtk - pb.negAtk);
+  let val = Math.max(0, simEvalLayer1Atk(u, pb.posAtk) + pb.posAtk - pb.negAtk);
+  const cap = activeCards(st)[u.key]?.maxAtkCap;
+  if (cap != null) val = Math.min(val, cap);
+  return val;
 }
 
 export function simEffHp(st: SimState, side: Side, u: SimUnit): number {
@@ -264,11 +273,11 @@ export function simEffHp(st: SimState, side: Side, u: SimUnit): number {
 }
 
 export function simIsShielded(st: SimState, side: Side, u: SimUnit): boolean {
-  return !!CARDS[u.key]?.shielded || simHasUnitKey(st, side, 'altruistic_matilda');
+  return !!activeCards(st)[u.key]?.shielded || simHasUnitKey(st, side, 'altruistic_matilda');
 }
 
 export function simIsPiercing(st: SimState, side: Side, lane: number, u: SimUnit): boolean {
-  if (CARDS[u.key]?.piercing || u.pierce) return true;
+  if (activeCards(st)[u.key]?.piercing || u.pierce) return true;
   if (side === 'B' && simHasSigil(st, 'B', 'sharp_beaks')) return true;
   for (const dl of [lane - 1, lane + 1]) {
     if (dl >= 1 && dl <= RULES.LANES) {
@@ -314,19 +323,19 @@ export function simLegalLanes(st: SimState, side: Side, cardKey?: string): numbe
     const nonRepelled = allowed.filter((l) => !simIsLaneRepelled(st, side, l));
     if (nonRepelled.length) allowed = nonRepelled;
   }
-  if (cardKey && CARDS[cardKey]?.leftmostOpenOnly) {
+  if (cardKey && activeCards(st)[cardKey]?.leftmostOpenOnly) {
     if (!allowed.length) return [];
     return [side === 'B' ? allowed[0] : allowed[allowed.length - 1]];
   }
   const guarded = allowed.filter((l) => {
     const e = st.lanes[opp][l - 1];
-    return e !== null && !!CARDS[e.key]?.guard;
+    return e !== null && !!activeCards(st)[e.key]?.guard;
   });
   return guarded.length ? guarded : allowed;
 }
 
 export function simCostOf(st: SimState, key: string): number {
-  const d = CARDS[key];
+  const d = activeCards(st)[key];
   if (!d) return 99;
   const handCard = st.myHand.find((c) => c.key === key);
   let c = handCard ? handCard.cost : d.cost;
@@ -348,7 +357,7 @@ export function simFromView(v: PlayerView): SimState {
   ): (SimUnit | null)[] =>
     lanes.map((u, laneIdx) => {
       if (!u) return null;
-      const pb = viewPassiveBonus(side, sigils, lanes, u, oppSigils, oppLanes);
+      const pb = viewPassiveBonus(side, sigils, lanes, u, oppSigils, oppLanes, Boolean(v.isV4Preview));
       const atkBase =
         u.atk > 0
           ? u.atk - pb.posAtk + pb.negAtk
@@ -372,7 +381,7 @@ export function simFromView(v: PlayerView): SimState {
         baseAtk: u.baseAtk,
         baseHp: u.baseHp,
         tmpAtk: 0,
-        pierce: innateOrGrantedPierce || !!CARDS[u.key]?.piercing,
+        pierce: innateOrGrantedPierce || !!activeCards(v)[u.key]?.piercing,
         bubble: !!u.bubble,
         lifesteal: !!u.lifesteal,
         ward: u.ward ? { ...u.ward } : null,
@@ -428,8 +437,8 @@ export function simFromView(v: PlayerView): SimState {
   handCount[opp] = v.opp.handCount;
 
   const discardUnitCount = {} as Record<Side, number>;
-  discardUnitCount[me] = v.me.discard.filter((k) => CARDS[k]?.type === 'unit').length;
-  discardUnitCount[opp] = v.opp.discard.filter((k) => CARDS[k]?.type === 'unit').length;
+  discardUnitCount[me] = v.me.discard.filter((k) => activeCards(v)[k]?.type === 'unit').length;
+  discardUnitCount[opp] = v.opp.discard.filter((k) => activeCards(v)[k]?.type === 'unit').length;
 
   const myHand: SimCard[] = v.me.hand.map((h: HandCardView) => ({
     uid: h.uid,
@@ -474,6 +483,7 @@ export function simFromView(v: PlayerView): SimState {
     nextSeq: seq + 10,
     nextUid: 100000,
     winner: v.winner,
+    isV4Preview: Boolean(v.isV4Preview),
   };
 }
 
@@ -567,7 +577,7 @@ export function simDamageUnit(st: SimState, side: Side, lane: number, amount: nu
     return { dealt: 0, excess: 0 };
   }
   // Stage 3: Damage modifiers & reductions
-  const d = CARDS[u.key];
+  const d = activeCards(st)[u.key];
   let dmg = amount;
   if (simIsShielded(st, side, u)) dmg = Math.max(0, dmg - 1);
   if (d?.flatDmgReduce) dmg = Math.max(0, dmg - d.flatDmgReduce);
@@ -590,7 +600,17 @@ export function simTaskValue(spec: TaskSpec | undefined, st: SimState, side: Sid
       val = (spec.n ?? 1) * 2.4;
       break;
     case 'drawKeepDiscard':
+    case 'deckPeekKeep':
       val = (spec.keepCount ?? 1) * 2.5;
+      break;
+    case 'firecrackersV4':
+      val = Math.max(1.5, simUnitsOf(st, opp).length * 1.15 + 0.8);
+      break;
+    case 'scheduleBeforeCombatThisRound':
+      val = 2.4;
+      break;
+    case 'birdquake':
+      val = st.isV4Preview ? 4.8 : 4.2;
       break;
     case 'addCardToHand':
       val = 2.0 * (spec.count ?? 1);
@@ -620,7 +640,7 @@ export function simTaskValue(spec: TaskSpec | undefined, st: SimState, side: Sid
       break;
     case 'token':
     case 'makeToken': {
-      const td = spec.spec ? CARDS[TOKEN_SPECS[spec.spec]] : null;
+      const td = spec.spec ? activeCards(st)[TOKEN_SPECS[spec.spec]] : null;
       const perTok = td ? 1.0 + (td.atk ?? 1) * 0.85 + (td.hp ?? 1) * 0.7 : 2.3;
       val = perTok * (spec.count ?? 1);
       break;
@@ -703,7 +723,7 @@ export function simTaskValue(spec: TaskSpec | undefined, st: SimState, side: Sid
  * register as high-priority threats to remove, damage, stun, or block.
  */
 export function simUnitOngoingThreat(st: SimState, side: Side, lane: number, u: SimUnit): number {
-  const d = CARDS[u.key];
+  const d = activeCards(st)[u.key];
   if (!d) return 0;
   const opp = other(side);
   const allies = simUnitsOf(st, side);
@@ -780,6 +800,12 @@ export function simUnitOngoingThreat(st: SimState, side: Side, lane: number, u: 
   if (d.baseDmgExtra) meta += d.baseDmgExtra * 1.5;
   if (d.baseDmgCap != null) meta += 2.6;
   if (d.baseTrickImmune) meta += 2.2;
+  if (d.baseWard) {
+    const wAmt = d.baseWard.kind === 'resource' || d.baseWard.kind === 'baseDmg' ? d.baseWard.amount : 1;
+    meta += 1.7 * Math.max(1, wAmt);
+  }
+  if (d.doubleStunDuration) meta += 1.4;
+  if (d.darkShamanStealMaxHp != null) meta += 2.2;
   if (d.redirectOwnBaseDmg || d.redirectAllyLethal || d.redirectAdjEnemyAttacks) meta += 2.4;
   if (d.grantOtherAlliesGuard) meta += 2.0 + otherAllies * 0.55;
   if (d.carryOverEggs) meta += 1.8 + d.carryOverEggs * 0.65;
@@ -868,7 +894,7 @@ function pickSmartCombatDamageTarget(st: SimState, actingSide: Side, amount: num
     let score = dmg * 0.9;
     const ongoingThreat = simUnitOngoingThreat(st, targetSide, l, u);
     if (kills) {
-      score += 3.0 + effAtk * 1.3 + ongoingThreat * 1.15 + (CARDS[u.key]?.piercing || simIsPiercing(st, targetSide, l, u) ? 1.5 : 0);
+      score += 3.0 + effAtk * 1.3 + ongoingThreat * 1.15 + (activeCards(st)[u.key]?.piercing || simIsPiercing(st, targetSide, l, u) ? 1.5 : 0);
       if (u.key === 'foreman_pig_lockdown') score += 3.5;
       // Preventing an unacted attacker in a later lane saves our unit or base HP!
       if (hasNotFought) {
@@ -881,7 +907,7 @@ function pickSmartCombatDamageTarget(st: SimState, actingSide: Side, amount: num
       if (u.key === 'jetpack_pig') score -= 3.5;
       if (u.key === 'bubbles') score -= 1.8;
       if (u.key === 'spies' || u.key === 'zombie_pig' || u.key === 'trojan_egg') score -= 1.5;
-      else if (CARDS[u.key]?.death) score -= Math.min(2.6, simTaskValue(CARDS[u.key].death, st, targetSide) * 0.55);
+      else if (activeCards(st)[u.key]?.death) score -= Math.min(2.6, simTaskValue(activeCards(st)[u.key].death, st, targetSide) * 0.55);
       if (targetSide === 'P' && !u.token && simHasSigil(st, 'P', 'graveyard')) score -= 1.5;
     } else {
       if (ongoingThreat >= 2.2) score += ongoingThreat * 0.35;
@@ -905,7 +931,7 @@ function pickSmartCombatDamageTarget(st: SimState, actingSide: Side, amount: num
 }
 
 function mkSimUnit(st: SimState, key: string, token: boolean): SimUnit {
-  const d = CARDS[key];
+  const d = activeCards(st)[key];
   const baseA = d?.atk ?? 0;
   return {
     uid: ++st.nextUid,
@@ -980,7 +1006,7 @@ function simSpawnToken(
 function pickFastTokenLane(st: SimState, side: Side, tokenKey: string, legal: number[]): number {
   if (legal.length === 1) return legal[0];
   const opp = other(side);
-  const d = CARDS[tokenKey];
+  const d = activeCards(st)[tokenKey];
   const atk = d?.atk ?? 1;
   const hp = d?.hp ?? 1;
   let bestLane = legal[0];
@@ -1038,7 +1064,7 @@ export function simCheckDeaths(st: SimState, currentCombatLane = 0) {
     // 1. Unit Finale triggers in lane/seq order
     for (const { side, lane, key, lifesteal } of deathSpecs) {
       if (st.winner) break;
-      const death = CARDS[key]?.death;
+      const death = activeCards(st)[key]?.death;
       if (!death) continue;
       if (death.t === 'token' && death.spec) {
         simSpawnToken(st, side, death.spec, { hereLane: death.here ? lane : undefined });
@@ -1101,6 +1127,7 @@ interface SimPlannedAttack {
   excess: boolean;
   lifesteal?: boolean;
   cantDamageBase?: boolean;
+  darkShamanStealMaxHp?: number;
 }
 
 function simApplyAttack(st: SimState, a: SimPlannedAttack) {
@@ -1109,6 +1136,34 @@ function simApplyAttack(st: SimState, a: SimPlannedAttack) {
   let totalDealt = 0;
   if (a.hitUnit) {
     const target = st.lanes[d][a.lane - 1];
+    if (target && a.darkShamanStealMaxHp != null && simEffHp(st, d, target) <= a.darkShamanStealMaxHp) {
+      const copyAtk = simEffAtk(st, d, target);
+      const copyHp = Math.max(1, simEffHp(st, d, target));
+      const open = simLegalLanes(st, a.side);
+      if (open.length > 0) {
+        const dst = open[0];
+        st.lanes[a.side][dst - 1] = {
+          uid: --st.nextUid,
+          key: 'pig_1_1',
+          atkBase: copyAtk,
+          atkMods: [],
+          rawAtk: copyAtk,
+          rawHp: copyHp,
+          baseAtk: copyAtk,
+          baseHp: copyHp,
+          tmpAtk: 0,
+          pierce: false,
+          bubble: false,
+          lifesteal: false,
+          ward: null,
+          stunned: false,
+          token: true,
+          enteredSeq: ++st.nextSeq,
+        };
+      }
+      target.rawHp = -99;
+      return;
+    }
     if (target) {
       const r = simDamageUnit(st, d, a.lane, a.amount);
       totalDealt += r.dealt;
@@ -1140,7 +1195,7 @@ function simBonusAttack(st: SimState, side: Side, lane: number, currentCombatLan
     amount: amt,
     hitUnit: !!en,
     pierce: simIsPiercing(st, side, lane, u),
-    excess: !!CARDS[u.key]?.excess,
+    excess: !!activeCards(st)[u.key]?.excess,
     lifesteal: !!u.lifesteal,
   });
   simCheckWin(st);
@@ -1162,7 +1217,7 @@ export function simCombatAndRoundEnd(st: SimState, startLane = 1) {
     const beforeUnits: { side: Side; lane: number; seq: number; u: SimUnit }[] = [];
     for (const side of ['B', 'P'] as Side[]) {
       st.lanes[side].forEach((u, i) => {
-        if (u && CARDS[u.key]?.beforeCombat) {
+        if (u && activeCards(st)[u.key]?.beforeCombat) {
           beforeUnits.push({ side, lane: i + 1, seq: u.enteredSeq, u });
         }
       });
@@ -1170,7 +1225,7 @@ export function simCombatAndRoundEnd(st: SimState, startLane = 1) {
     beforeUnits.sort((a, b) => a.lane - b.lane || a.seq - b.seq);
     for (const b of beforeUnits) {
       if (st.winner) break;
-      const spec = CARDS[b.u.key]?.beforeCombat;
+      const spec = activeCards(st)[b.u.key]?.beforeCombat;
       if (spec?.t === 'bonusAttack') {
         simBonusAttack(st, b.side, b.lane, 0);
       }
@@ -1186,7 +1241,7 @@ export function simCombatAndRoundEnd(st: SimState, startLane = 1) {
     const plan: SimPlannedAttack[] = [];
     if (ub && !ub.stunned) {
       const amt = simEffAtk(st, 'B', ub);
-      const bd = CARDS[ub.key];
+      const bd = activeCards(st)[ub.key];
       if (amt > 0) {
         const strikeCount = bd?.doubleAttack ? 2 : 1;
         for (let k = 0; k < strikeCount; k++) {
@@ -1199,13 +1254,14 @@ export function simCombatAndRoundEnd(st: SimState, startLane = 1) {
             excess: !!bd?.excess,
             lifesteal: !!ub.lifesteal,
             cantDamageBase: !!bd?.cantDamageBase,
+            darkShamanStealMaxHp: bd?.darkShamanStealMaxHp,
           });
         }
       }
     }
     if (up && !up.stunned) {
       const amt = simEffAtk(st, 'P', up);
-      const pd = CARDS[up.key];
+      const pd = activeCards(st)[up.key];
       if (amt > 0) {
         const strikeCount = pd?.doubleAttack ? 2 : 1;
         for (let k = 0; k < strikeCount; k++) {
@@ -1218,6 +1274,7 @@ export function simCombatAndRoundEnd(st: SimState, startLane = 1) {
             excess: !!pd?.excess,
             lifesteal: !!up.lifesteal,
             cantDamageBase: !!pd?.cantDamageBase,
+            darkShamanStealMaxHp: pd?.darkShamanStealMaxHp,
           });
         }
       }
@@ -1272,7 +1329,7 @@ export function simApplyUseSigil(st: SimState, slot: number): boolean {
   if (!s || !s.canUseNow || s.sigilType !== 'charge' || typeof s.cd !== 'number' || s.cd <= 0) {
     return false;
   }
-  const d = CARDS[s.key];
+  const d = activeCards(st)[s.key];
   if (!d?.use) return false;
   const cost = d.use.cost;
   if (cost) {
@@ -1328,7 +1385,7 @@ export function simApplyPlay(
   const idx = st.myHand.findIndex((c) => c.uid === action.uid);
   if (idx < 0) return false;
   const card = st.myHand[idx];
-  const d = CARDS[card.key];
+  const d = activeCards(st)[card.key];
   if (!d) return false;
 
   const cost = simCostOf(st, card.key);
@@ -1337,15 +1394,16 @@ export function simApplyPlay(
   if (!isDepth0 && cost > st.eggs[side]) return false;
 
   // Validate legality
-  const hasPlayCost = !!(d.playCostDiscard || d.playCostOwnDmg || d.playCostDestroyOwn);
+  const hasPlayCost = !!(d.playCostDiscard || d.playCostOwnDmg || d.playCostDestroyOwn || d.playCostCopyOwn);
   if (st.phase === 'react' && d.noReact) return false;
   if (d.playCostDiscard && st.handCount[side] - 1 < d.playCostDiscard) return false;
   if (d.playCostOwnDmg && !st.lanes[side].some(Boolean)) return false;
   if (d.playCostDestroyOwn && simUnitsOf(st, side).length < d.playCostDestroyOwn) return false;
+  if (d.playCostCopyOwn && !simUnitsOf(st, side).some(({ u }) => u.key !== card.key)) return false;
   if (d.type === 'unit') {
     const allowUnitInReact =
       (isDepth0 && card.ok && (!!card.lanes?.length || !!card.castAnywhere)) ||
-      simUnitsOf(st, side).some(({ u }) => !!CARDS[u.key]?.allowReactUnitPassive);
+      simUnitsOf(st, side).some(({ u }) => !!activeCards(st)[u.key]?.allowReactUnitPassive);
     if (st.phase === 'react' && !allowUnitInReact) return false;
     if (!hasPlayCost) {
       const legal = isDepth0 && card.lanes ? card.lanes : simLegalLanes(st, side, card.key);
@@ -1445,7 +1503,7 @@ export function simApplyPlay(
 
   // Collect surviving pre-existing onPlayCard / onPlayCardFromHand / onPlayTrick / onAllyPlayed listeners
   const onPlayUnits = simUnitsOf(st, side).filter(({ u }) => {
-    const def = CARDS[u.key];
+    const def = activeCards(st)[u.key];
     return !!(def?.onPlayCard || def?.onPlayCardFromHand || def?.onPlayTrick || def?.onAllyPlayed);
   });
 
@@ -1538,7 +1596,7 @@ export function simApplyPlay(
   // Run onPlayCard / onPlayCardFromHand / onPlayTrick / onAllyPlayed listeners across full catalog
   if (!st.winner) {
     for (const { u } of onPlayUnits) {
-      const def = CARDS[u.key];
+      const def = activeCards(st)[u.key];
       const specs = [
         def?.onPlayCard,
         def?.onPlayCardFromHand,
@@ -1575,7 +1633,7 @@ function simApplyPurpleTriggers(
   priorFromHand: number,
   depth = 0
 ) {
-  const d = CARDS[cardKey];
+  const d = activeCards(st)[cardKey];
   if (!d) return;
   if (d.play) applyPlayTask(st, side, d.play, ctx, depth);
   const peak = Math.max(st.peakEggs[side], st.eggs[side], st.maxEggs[side]);
@@ -1594,7 +1652,7 @@ function simApplyPurpleTriggers(
 function applyPlayTask(
   st: SimState,
   side: Side,
-  play: NonNullable<(typeof CARDS)[string]['play']>,
+  play: NonNullable<CardDef['play']>,
   ctx: { lane?: number; unit?: SimUnit; target?: string; tokenLane?: number; desertLane?: number },
   depth = 0
 ) {
@@ -1634,6 +1692,7 @@ function applyPlayTask(
       const mine = simUnitsOf(st, side);
       for (const { u, lane } of mine) {
         if (st.winner) break;
+        if (play.adjacentOnly && ctx.lane != null && Math.abs(lane - ctx.lane) > 1) continue;
         const cur = st.lanes[side][lane - 1];
         if (cur && cur.uid === u.uid) {
           simBonusAttack(st, side, lane, 0);
@@ -1773,7 +1832,20 @@ function applyPlayTask(
       if (amt <= 0) break;
       const scope = play.scope || 'any';
       if (ctx.target) {
-        simApplyTargetDamage(st, ctx.target, amt);
+        if (play.excessTo === 'rightEnemyChain' && ctx.target.startsWith('u:')) {
+          const parts = ctx.target.split(':');
+          const ts = parts[1] as Side;
+          const startLane = +parts[2];
+          let rem = amt;
+          for (let l = startLane; l <= RULES.LANES && rem > 0; l++) {
+            const u = st.lanes[ts][l - 1];
+            if (!u) continue;
+            const res = simDamageUnit(st, ts, l, rem);
+            rem = res.excess;
+          }
+        } else {
+          simApplyTargetDamage(st, ctx.target, amt);
+        }
       } else if (scope === 'allEnemies' || scope === 'allEnemyUnits') {
         for (const { lane } of simUnitsOf(st, opp)) {
           simDamageUnit(st, opp, lane, amt);
@@ -1868,7 +1940,11 @@ function applyPlayTask(
         else if (atk !== 0) {
           simApplyAtkMod(st, targetSide, u, { kind: 'add', amount: atk, ...(play.temporary ? { expiresEndOfRound: true } : {}) });
         }
-        if (play.setHp != null) u.rawHp = play.setHp;
+        if (play.setToBaseHp) {
+          const baseHp = activeCards(st)[u.key]?.hp ?? u.rawHp;
+          const pb = simPassiveBonus(st, targetSide, u);
+          u.rawHp = baseHp - pb.hp;
+        } else if (play.setHp != null) u.rawHp = play.setHp;
         else u.rawHp += hp;
       };
       if (ctx.target && ctx.target.startsWith('u:')) {
@@ -1993,6 +2069,12 @@ function applyPlayTask(
           u.rawHp = -99;
           simCheckDeaths(st, 0);
         }
+      } else if (play.scope === 'sameLaneEnemy' && ctx.lane) {
+        const u = st.lanes[opp][ctx.lane - 1];
+        if (u) {
+          u.rawHp = -99;
+          simCheckDeaths(st, 0);
+        }
       } else if (play.scope === 'allEnemyUnits' || play.scope === 'allUnits') {
         const sides: Side[] = play.scope === 'allUnits' ? ['B', 'P'] : [opp];
         for (const s of sides) {
@@ -2049,8 +2131,49 @@ function applyPlayTask(
       }
       break;
     }
-    case 'drawKeepDiscard': {
+    case 'drawKeepDiscard':
+    case 'deckPeekKeep': {
       simAddDraw(st, side, play.keepCount ?? 1);
+      break;
+    }
+    case 'birdquake': {
+      let destroyedAny = false;
+      for (const { u, lane } of simUnitsOf(st, opp)) {
+        const atk = simEffAtk(st, opp, u);
+        if (atk <= 3) {
+          if (st.isV4Preview) {
+            u.rawHp = -99;
+            destroyedAny = true;
+          } else {
+            st.lanes[opp][lane - 1] = null;
+            if (st.handCount[opp] < RULES.MAX_HAND) st.handCount[opp]++;
+          }
+        } else {
+          u.stunned = true;
+        }
+      }
+      if (destroyedAny) simCheckDeaths(st, 0);
+      break;
+    }
+    case 'firecrackersV4': {
+      const milled = Math.min(4, st.deck[side]);
+      st.deck[side] -= milled;
+      const estTricks = Math.max(1, Math.round(milled * 0.35));
+      for (const { lane } of simUnitsOf(st, opp)) {
+        simDamageUnit(st, opp, lane, estTricks);
+      }
+      simDamageBase(st, opp, estTricks);
+      simCheckWin(st);
+      if (!st.winner) simCheckDeaths(st, 0);
+      break;
+    }
+    case 'scheduleBeforeCombatThisRound': {
+      if (simUnitsOf(st, opp).length > 0) {
+        const open = simLegalLanes(st, side);
+        if (open.length > 0) {
+          simSpawnToken(st, side, 'pig_1_1', { chosenLane: open[0], depth });
+        }
+      }
       break;
     }
     case 'addCardToHand': {
@@ -2103,7 +2226,11 @@ function applyPlayTask(
       break;
     }
     case 'restoreSpentEggs': {
-      st.eggs[side] = Math.min(st.maxEggs[side], st.eggs[side] + 2);
+      if (st.isV4Preview) {
+        st.eggs[side] = Math.max(st.eggs[side], st.peakEggs[side]);
+      } else {
+        st.eggs[side] = Math.min(st.maxEggs[side], st.eggs[side] + 2);
+      }
       break;
     }
     case 'loseOppEggs': {

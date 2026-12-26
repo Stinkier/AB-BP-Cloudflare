@@ -1,4 +1,13 @@
-import { CARDS, COLLECTIBLE_CARD_KEYS, type PublicCard, type Rarity, type Side } from './cards';
+import { type PublicCard, type Rarity, type Side } from './cards';
+import {
+  V4_PREVIEW_NEW_CARDS,
+  V4_PREVIEW_OVERRIDES,
+  getActiveCatalog,
+  getActiveCollectibleCardKeys,
+  isCardRemovedInPreview,
+  type CardDefinition,
+  type V4CardOverride,
+} from '../data/v4PreviewOverrides';
 
 export type DraftTargetWins = 2 | 3 | 4 | 5;
 
@@ -218,6 +227,7 @@ export interface DraftRunState {
   musicSeed: number;
   noTimer: boolean;
   timeScale: number;
+  isV4Preview?: boolean;
   players: Record<Side, PlayerDraftState>;
 }
 
@@ -234,6 +244,7 @@ export interface DraftPlayerView {
   postGameDeadlineAt: number | null;
   musicSeed: number;
   noTimer: boolean;
+  isV4Preview?: boolean;
   me: {
     side: Side;
     phase: PlayerDraftPhase;
@@ -269,9 +280,20 @@ function shuffleCopy<T>(arr: readonly T[], rng: () => number = Math.random): T[]
   return out;
 }
 
-export function getSideDraftPool(side: Side): string[] {
-  return COLLECTIBLE_CARD_KEYS.filter(
-    (k) => CARDS[k]?.side === side && !CARDS[k]?.token && !DRAFT_BANLIST_SET.has(k)
+export function getSideDraftPool(
+  side: Side,
+  isV4Preview = false,
+  overridesMap: Record<string, V4CardOverride> = V4_PREVIEW_OVERRIDES,
+  newCardsMap: Record<string, CardDefinition> = V4_PREVIEW_NEW_CARDS
+): string[] {
+  const catalog = getActiveCatalog(isV4Preview, overridesMap, newCardsMap);
+  const keys = getActiveCollectibleCardKeys(isV4Preview, overridesMap, newCardsMap);
+  return keys.filter(
+    (k) =>
+      catalog[k]?.side === side &&
+      !catalog[k]?.token &&
+      !DRAFT_BANLIST_SET.has(k) &&
+      !isCardRemovedInPreview(k, isV4Preview, overridesMap)
   );
 }
 
@@ -290,17 +312,21 @@ export function getPackageById(side: Side, id: string): DraftPackage | undefined
 export function generatePack(
   remainingPool: readonly string[],
   rarity: Rarity,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  isV4Preview = false
 ): { offer: string[]; nextPool: string[] } {
+  const catalog = getActiveCatalog(isV4Preview);
   const sameRarity = shuffleCopy(
-    remainingPool.filter((k) => CARDS[k]?.rarity === rarity),
+    remainingPool.filter(
+      (k) => catalog[k]?.rarity === rarity && !isCardRemovedInPreview(k, isV4Preview)
+    ),
     rng
   );
 
   let chosen: string[] | null = null;
 
-  const isUnit = (k: string) => CARDS[k]?.type === 'unit';
-  const isHigh = (k: string) => (CARDS[k]?.cost ?? 0) >= 6;
+  const isUnit = (k: string) => catalog[k]?.type === 'unit';
+  const isHigh = (k: string) => (catalog[k]?.cost ?? 0) >= 6;
 
   const findCombo = (requireUnit: boolean, capHigh: boolean): string[] | null => {
     const n = sameRarity.length;
@@ -382,7 +408,8 @@ export function generatePack(
     (sameRarity.length > 0 ? sameRarity.slice(0, Math.min(3, sameRarity.length)) : null);
 
   if (!chosen || chosen.length === 0) {
-    const anyLeft = shuffleCopy(remainingPool, rng).slice(0, Math.min(3, remainingPool.length));
+    const safeRemaining = remainingPool.filter((k) => !isCardRemovedInPreview(k, isV4Preview));
+    const anyLeft = shuffleCopy(safeRemaining, rng).slice(0, Math.min(3, safeRemaining.length));
     chosen = anyLeft;
   }
 
@@ -400,7 +427,8 @@ function createInitialPlayerState(
   now: number,
   noTimer: boolean,
   timeScale: number,
-  rng: () => number
+  rng: () => number,
+  isV4Preview = false
 ): PlayerDraftState {
   const pkgChoices = shuffleCopy(DRAFT_PACKAGES[side], rng)
     .slice(0, 3)
@@ -413,7 +441,7 @@ function createInitialPlayerState(
     packageId: null,
     packageName: null,
     deck: [],
-    remainingPool: getSideDraftPool(side),
+    remainingPool: getSideDraftPool(side, isV4Preview),
     currentOffer: [],
     currentRarity: null,
     pickIndex: 0,
@@ -431,12 +459,14 @@ export function newDraftRun(opts: {
   musicSeed?: number;
   timeScale?: number;
   rng?: () => number;
+  isV4Preview?: boolean;
 }): DraftRunState {
   const now = opts.now ?? Date.now();
   const noTimer = !!opts.noTimer;
   const autoContinuePostGame = opts.autoContinuePostGame ?? !noTimer;
   const timeScale = opts.timeScale ?? 1;
   const rng = opts.rng ?? Math.random;
+  const isV4Preview = Boolean(opts.isV4Preview);
   const musicSeed = (opts.musicSeed ?? Math.floor(rng() * 2 ** 32)) >>> 0;
 
   return {
@@ -454,16 +484,22 @@ export function newDraftRun(opts: {
     musicSeed,
     noTimer,
     timeScale,
+    isV4Preview,
     players: {
-      B: createInitialPlayerState('B', now, noTimer, timeScale, rng),
-      P: createInitialPlayerState('P', now, noTimer, timeScale, rng),
+      B: createInitialPlayerState('B', now, noTimer, timeScale, rng, isV4Preview),
+      P: createInitialPlayerState('P', now, noTimer, timeScale, rng, isV4Preview),
     },
   };
 }
 
-function dealNextOffer(p: PlayerDraftState, schedule: readonly Rarity[], rng: () => number) {
+function dealNextOffer(
+  p: PlayerDraftState,
+  schedule: readonly Rarity[],
+  rng: () => number,
+  isV4Preview = false
+) {
   const rarity = schedule[p.pickIndex];
-  const { offer, nextPool } = generatePack(p.remainingPool, rarity, rng);
+  const { offer, nextPool } = generatePack(p.remainingPool, rarity, rng, isV4Preview);
   p.remainingPool = nextPool;
   p.currentOffer = offer;
   p.currentRarity = rarity;
@@ -493,7 +529,7 @@ export function pickDraftPackage(
   p.pickIndex = 0;
   p.lastAutoPicked = auto ? pkg.name : null;
 
-  dealNextOffer(p, INITIAL_PICK_SCHEDULE, rng);
+  dealNextOffer(p, INITIAL_PICK_SCHEDULE, rng, Boolean(run.isV4Preview));
 
   const pickCap = scaledMs(DRAFT_TIMERS.PICK_INITIAL_MS, run.timeScale);
   p.timerCapMs = pickCap;
@@ -521,7 +557,7 @@ export function pickDraftCard(
 
   const schedule = isInitial ? INITIAL_PICK_SCHEDULE : UPGRADE_PICK_SCHEDULE;
   if (p.pickIndex < schedule.length) {
-    dealNextOffer(p, schedule, rng);
+    dealNextOffer(p, schedule, rng, Boolean(run.isV4Preview));
     if (!run.noTimer) {
       const rem = p.deadlineAt != null ? Math.max(0, p.deadlineAt - now) : 0;
       const inc = scaledMs(DRAFT_TIMERS.PICK_INCREMENT_MS, run.timeScale);
@@ -637,7 +673,7 @@ export function beginUpgradePhase(
     p.phase = 'upgrade_pick';
     p.pickIndex = 0;
     p.lastAutoPicked = null;
-    dealNextOffer(p, UPGRADE_PICK_SCHEDULE, rng);
+    dealNextOffer(p, UPGRADE_PICK_SCHEDULE, rng, Boolean(run.isV4Preview));
     p.timerCapMs = pickCap;
     p.deadlineAt = run.noTimer ? null : now + pickCap;
   }
@@ -778,6 +814,7 @@ export function buildDraftView(run: DraftRunState, side: Side): DraftPlayerView 
     gameNumber: run.gameNumber,
     upgradeRound: run.upgradeRound,
     seriesScore: { ...run.seriesScore },
+    isV4Preview: Boolean(run.isV4Preview),
     seriesWinner: run.seriesWinner,
     forfeitBy: run.forfeitBy,
     lastGameWinner: run.lastGameWinner,
@@ -819,15 +856,16 @@ export function buildDraftView(run: DraftRunState, side: Side): DraftPlayerView 
 // Lightweight Bot Drafting & Cutting Heuristic
 // ============================================================================
 
-function scoreCardForBot(cardKey: string, currentDeck: readonly string[]): number {
-  const c = CARDS[cardKey];
+function scoreCardForBot(cardKey: string, currentDeck: readonly string[], isV4Preview = false): number {
+  const catalog = getActiveCatalog(isV4Preview);
+  const c = catalog[cardKey];
   if (!c) return 0;
 
   let units = 0;
   let earlyUnits = 0;
   let highCards = 0;
   for (const k of currentDeck) {
-    const dc = CARDS[k];
+    const dc = catalog[k];
     if (!dc) continue;
     if (dc.type === 'unit') {
       units++;
@@ -898,7 +936,7 @@ export function runBotDraftForSide(
         const pkg = getPackageById(botSide, id);
         if (!pkg) continue;
         const val =
-          pkg.cards.reduce((sum, k) => sum + scoreCardForBot(k, []), 0) / pkg.cards.length +
+          pkg.cards.reduce((sum, k) => sum + scoreCardForBot(k, [], Boolean(run.isV4Preview)), 0) / pkg.cards.length +
           rng() * 3.5;
         if (val > bestScore) {
           bestScore = val;
@@ -918,7 +956,7 @@ export function runBotDraftForSide(
       let bestKey = p.currentOffer[0];
       let bestScore = -Infinity;
       for (const k of p.currentOffer) {
-        const sc = scoreCardForBot(k, p.deck) + rng() * 0.6;
+        const sc = scoreCardForBot(k, p.deck, Boolean(run.isV4Preview)) + rng() * 0.6;
         if (sc > bestScore) {
           bestScore = sc;
           bestKey = k;
@@ -934,7 +972,7 @@ export function runBotDraftForSide(
       const scored = p.deck
         .map((k) => ({
           k,
-          sc: scoreCardForBot(k, p.deck.filter((x) => x !== k)),
+          sc: scoreCardForBot(k, p.deck.filter((x) => x !== k), Boolean(run.isV4Preview)),
         }))
         .sort((a, b) => a.sc - b.sc);
       const cuts = scored.slice(0, Math.min(DRAFT_TIMERS.MAX_CUTS, scored.length)).map((x) => x.k);

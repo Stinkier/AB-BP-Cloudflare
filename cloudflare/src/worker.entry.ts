@@ -5,7 +5,13 @@ import { DurableObject } from 'cloudflare:workers';
 import * as E from '../../src/game/engine';
 import * as D from '../../src/game/draft';
 import { computeNextAlarm } from '../../src/game/alarmScheduler';
-import { publicCards, type Side } from '../../src/game/cards';
+import { type Side } from '../../src/game/cards';
+import { getActivePublicCards } from '../../src/data/v4PreviewOverrides';
+import {
+  getRoomPreviewMismatchError,
+  parseIsV4Preview,
+  sameRuleset,
+} from '../../src/utils/previewIsolation';
 import { DECKS } from '../../src/game/decks';
 import { decodeDeckCode, validateDeckList } from '../../src/game/deckUtils';
 import { chooseBotAction } from '../../src/game/bot';
@@ -136,7 +142,10 @@ export default {
       if (Date.now() < doLimitHitUntil) return dailyLimitResponse();
       return Response.json({ code: roomCode() });
     }
-    if (url.pathname === '/api/cards') return Response.json({ cards: publicCards(), decks: DECKS });
+    if (url.pathname === '/api/cards') {
+      const isV4 = parseIsV4Preview(url.searchParams.get('preview') ?? url.searchParams.get('isV4Preview'));
+      return Response.json({ cards: getActivePublicCards(isV4), decks: DECKS, isV4Preview: isV4 });
+    }
     if (url.pathname === '/api/health') {
       if (Date.now() < doLimitHitUntil) return dailyLimitResponse();
       return Response.json({ ok: true });
@@ -170,11 +179,12 @@ interface QueueAttachment {
   side: Side | 'any';
   mode: RoomMode;
   targetWins: D.DraftTargetWins;
+  isV4Preview: boolean;
   t: number;
 }
 
 const sameFormat = (a: QueueAttachment, b: QueueAttachment) =>
-  a.mode === b.mode && (a.mode !== 'draft' || a.targetWins === b.targetWins);
+  sameRuleset(a, b) && a.mode === b.mode && (a.mode !== 'draft' || a.targetWins === b.targetWins);
 
 const compatible = (a: QueueAttachment, b: QueueAttachment) =>
   sameFormat(a, b) && !(a.side !== 'any' && a.side === b.side);
@@ -219,6 +229,7 @@ export class Lobby extends DurableObject {
       side: m.side === 'B' || m.side === 'P' ? m.side : 'any',
       mode: parseMode(m.mode),
       targetWins: parseTargetWins(m.targetWins),
+      isV4Preview: parseIsV4Preview(m.isV4Preview),
       t: Date.now(),
     };
     if (!me.pid) return;
@@ -251,8 +262,22 @@ export class Lobby extends DurableObject {
 
     const [mine, theirs] = assignSides(me, hit.a);
     const code = roomCode();
-    send(ws, { type: 'matched', code, side: mine, mode: me.mode, targetWins: me.targetWins });
-    send(hit.w, { type: 'matched', code, side: theirs, mode: me.mode, targetWins: me.targetWins });
+    send(ws, {
+      type: 'matched',
+      code,
+      side: mine,
+      mode: me.mode,
+      targetWins: me.targetWins,
+      isV4Preview: me.isV4Preview,
+    });
+    send(hit.w, {
+      type: 'matched',
+      code,
+      side: theirs,
+      mode: me.mode,
+      targetWins: me.targetWins,
+      isV4Preview: me.isV4Preview,
+    });
     safeClose(ws, 1000, 'matched');
     safeClose(hit.w, 1000, 'matched');
   }
@@ -281,6 +306,7 @@ interface GameMeta {
   mode: RoomMode;
   targetWins: D.DraftTargetWins;
   noTimer: boolean;
+  isV4Preview?: boolean;
   modeLocked: boolean;
   seats: Record<Side, SeatMeta | null>;
   rematch: Record<Side, boolean>;
@@ -302,6 +328,7 @@ function defaultMeta(): GameMeta {
     mode: 'standard',
     targetWins: 3,
     noTimer: false,
+    isV4Preview: false,
     modeLocked: false,
     seats: { B: null, P: null },
     rematch: { B: false, P: false },
@@ -475,6 +502,7 @@ export class Game extends DurableObject {
       noTimer,
       autoContinuePostGame: !noTimer,
       timeScale: Number((this.env as WorkerEnv).TIMER_SCALE) || 1,
+      isV4Preview: Boolean(this.meta.isV4Preview),
     });
     if (this.meta.botSide) {
       D.runBotDraftForSide(this.draft, this.meta.botSide, now);
@@ -494,11 +522,13 @@ export class Game extends DurableObject {
       now,
       timeScale: Number((this.env as WorkerEnv).TIMER_SCALE) || 1,
       noTimer: !!this.meta.botSide || this.meta.noTimer,
+      isV4Preview: Boolean(this.meta.isV4Preview),
     });
     this.lastCompletedReplay = null;
     this.replayRecorder = createReplayRecorder(this.S, {
       format: 'draft',
       vsBot: !!this.meta.botSide,
+      isV4Preview: Boolean(this.meta.isV4Preview),
       now,
     });
     this.meta.rematch = { B: false, P: false };
@@ -517,11 +547,13 @@ export class Game extends DurableObject {
       now,
       timeScale: Number((this.env as WorkerEnv).TIMER_SCALE) || 1,
       noTimer: !!this.meta.botSide || this.meta.noTimer,
+      isV4Preview: Boolean(this.meta.isV4Preview),
     });
     this.lastCompletedReplay = null;
     this.replayRecorder = createReplayRecorder(this.S, {
       format: this.meta.mode === 'singleton' ? 'singleton' : 'standard',
       vsBot: !!this.meta.botSide,
+      isV4Preview: Boolean(this.meta.isV4Preview),
       now,
     });
     this.meta.rematch = { B: false, P: false };
@@ -552,11 +584,28 @@ export class Game extends DurableObject {
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
 
+    const rawPreview = parseIsV4Preview(
+      url.searchParams.get('preview') ?? url.searchParams.get('isV4Preview')
+    );
+
     if (!this.meta.modeLocked) {
       this.meta.mode = parseMode(rawMode);
       this.meta.targetWins = parseTargetWins(rawTargetWins);
       this.meta.noTimer = rawNoTimer === '1' || rawNoTimer === 'true';
+      this.meta.isV4Preview = rawPreview;
       this.meta.modeLocked = true;
+    } else {
+      const mismatchErr = getRoomPreviewMismatchError(Boolean(this.meta.isV4Preview), rawPreview);
+      if (mismatchErr) {
+        send(server, {
+          type: 'error',
+          fatal: true,
+          code: 'preview_mismatch',
+          msg: mismatchErr,
+        });
+        safeClose(server, 1008, 'preview mismatch');
+        return new Response(null, { status: 101, webSocket: client } as ResponseInit);
+      }
     }
 
     let seat: Side | null =
@@ -578,12 +627,14 @@ export class Game extends DurableObject {
             : free[0];
 
       let validCustomDeck: [string, number][] | undefined;
+      const roomIsV4 = Boolean(this.meta.isV4Preview);
+      const roomCards = getActivePublicCards(roomIsV4);
       if (this.meta.mode === 'standard') {
         const seatDeckCode = (seat === 'B' ? rawDeckB : rawDeckP) || rawDeckCode;
         if (seatDeckCode) {
           const decoded = decodeDeckCode(seatDeckCode);
           if (decoded.ok && decoded.deck && decoded.deck.side === seat) {
-            const check = validateDeckList(seat, decoded.deck.list, undefined, 'normal');
+            const check = validateDeckList(seat, decoded.deck.list, roomCards, 'normal', { isV4Preview: roomIsV4 });
             if (check.valid) validCustomDeck = decoded.deck.list;
           }
         }
@@ -596,7 +647,7 @@ export class Game extends DurableObject {
         if (seatDeckCode) {
           const decoded = decodeDeckCode(seatDeckCode);
           if (decoded.ok && decoded.deck && decoded.deck.side === seat) {
-            const check = validateDeckList(seat, decoded.deck.list, undefined, 'singleton');
+            const check = validateDeckList(seat, decoded.deck.list, roomCards, 'singleton', { isV4Preview: roomIsV4 });
             if (check.valid) validCustomDeck = decoded.deck.list;
           }
         }
@@ -673,7 +724,8 @@ export class Game extends DurableObject {
       mode: this.meta.mode,
       targetWins: this.meta.targetWins,
       noTimer: this.meta.noTimer,
-      cards: publicCards(),
+      isV4Preview: Boolean(this.meta.isV4Preview),
+      cards: getActivePublicCards(Boolean(this.meta.isV4Preview)),
       anim: E.RULES.ANIM,
       decks: { B: DECKS.B.name, P: DECKS.P.name },
       vsBot: !!this.meta.botSide,
@@ -705,6 +757,7 @@ export class Game extends DurableObject {
         mode: this.meta.mode,
         targetWins: this.meta.targetWins,
         noTimer: this.meta.noTimer,
+        isV4Preview: Boolean(this.meta.isV4Preview),
         opponentOnline: online[opp] > 0,
         opponentName: this.meta.seats[opp] ? this.meta.seats[opp]!.name : null,
         rematch: { me: this.meta.rematch[a.side], opp: this.meta.rematch[opp] },

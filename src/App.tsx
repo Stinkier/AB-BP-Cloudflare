@@ -85,6 +85,8 @@ import {
 import { getLastCompletedReplay, storeCompletedReplay } from './replay/replayStore';
 import type { ReplayData } from './replay/replayTypes';
 import { useFlipChildren } from './utils/useFlipChildren';
+import { getActivePublicCards } from './data/v4PreviewOverrides';
+import { getPreReleaseUpdates, subscribePreReleaseUpdates } from './utils/preRelease';
 
 interface RoomMeta {
   opponentOnline: boolean;
@@ -414,13 +416,24 @@ export default function App() {
   const [tutorialLevel, setTutorialLevel] = useState<number | null>(null);
   const [playerName, setPlayerName] = useState<string>(() => store.get('abbp_name') || '');
   const [userDecks, setUserDecks] = useState<SavedDeck[]>(() => loadUserDecks());
+  const [isV4Preview, setIsV4Preview] = useState<boolean>(() => getPreReleaseUpdates());
+  const isV4PreviewRef = useRef(isV4Preview);
+  isV4PreviewRef.current = isV4Preview;
+  useEffect(() => {
+    return subscribePreReleaseUpdates((enabled) => {
+      setIsV4Preview(enabled);
+    });
+  }, []);
+  const activeCards = useMemo(() => getActivePublicCards(isV4Preview), [isV4Preview]);
+  const activeCardsRef = useRef(activeCards);
+  activeCardsRef.current = activeCards;
   const [equippedDeckIds, setEquippedDeckIds] = useState<{ B: string; P: string }>(() => {
     const saved = loadUserDecks();
     const resolveForSide = (s: Side, rawId: string | null): string => {
       const fallback = s === 'B' ? 'starter_B' : 'starter_P';
       if (!rawId || rawId === fallback) return fallback;
       const found = saved.find((d) => d.id === rawId && d.side === s && getDeckFormat(d) === 'normal');
-      return found && validateDeckList(s, found.list, undefined, 'normal').valid ? found.id : fallback;
+      return found ? found.id : fallback;
     };
     const legacyId = store.get('abbp_deck_id');
     const legacyDeck = legacyId ? saved.find((d) => d.id === legacyId) : undefined;
@@ -434,11 +447,19 @@ export default function App() {
   const [equippedSingletonDeckIds, setEquippedSingletonDeckIds] = useState<{ B: string | null; P: string | null }>(
     () => {
       const saved = loadUserDecks();
+      const initialPreview = getPreReleaseUpdates();
+      const initialCards = getActivePublicCards(initialPreview);
       const resolveSingleton = (s: Side, rawId: string | null): string | null => {
+        if (rawId) {
+          const matched = saved.find((d) => d.id === rawId && d.side === s && getDeckFormat(d) === 'singleton');
+          if (matched) return matched.id;
+        }
         const validForSide = saved.filter(
-          (d) => d.side === s && getDeckFormat(d) === 'singleton' && validateDeckList(s, d.list, undefined, 'singleton').valid
+          (d) =>
+            d.side === s &&
+            getDeckFormat(d) === 'singleton' &&
+            validateDeckList(s, d.list, initialCards, 'singleton', { isV4Preview: initialPreview }).valid
         );
-        if (rawId && validForSide.some((d) => d.id === rawId)) return rawId;
         return validForSide[0]?.id ?? null;
       };
       return {
@@ -1187,8 +1208,13 @@ export default function App() {
           if (oppCardEl) {
             const cr = oppCardEl.getBoundingClientRect();
             if (cr.width > 0 && cr.height > 0) {
-              cardW = cr.width;
-              cardH = cr.height;
+              if (oppCardEl.id === 'opp-hand-row') {
+                cardH = cr.height;
+                cardW = cardH * (3.5 / 2.5);
+              } else {
+                cardW = cr.width;
+                cardH = cr.height;
+              }
             }
             toX = cr.left + cr.width / 2;
             toY = cr.top + cr.height / 2;
@@ -2620,6 +2646,7 @@ export default function App() {
     });
     if (vsBotRef.current) q.set('bot', '1');
     if (roomNoTimerRef.current) q.set('noTimer', '1');
+    q.set('preview', isV4PreviewRef.current ? '1' : '0');
     if (roomModeRef.current === 'draft') {
       q.set('mode', 'draft');
       q.set('targetWins', String(roomTargetWinsRef.current));
@@ -2722,7 +2749,9 @@ export default function App() {
           if (saved && saved.code === roomRef.current && saved.pid === pidRef.current) {
             forgetRoom();
           }
-          showMenu(String(m.msg || 'Room error.'));
+          const msg = String(m.msg || 'Room error.');
+          showMenu(msg);
+          if (m.code === 'preview_mismatch') showToast(msg);
           return;
         }
         showToast(String(m.msg || 'Action rejected.'));
@@ -2814,8 +2843,51 @@ export default function App() {
     [connectGame]
   );
 
+  const checkNormalDeckReady = useCallback(
+    (choice: SideChoice): string | null => {
+      const sides: Side[] = choice === 'B' ? ['B'] : choice === 'P' ? ['P'] : ['B', 'P'];
+      const allDecks = [...getStarterSavedDecks(), ...userDecks];
+      for (const s of sides) {
+        const found = allDecks.find(
+          (d) => d.id === equippedDeckIds[s] && d.side === s && getDeckFormat(d) === 'normal'
+        );
+        if (!found || found.builtIn) continue;
+        const v = validateDeckList(s, found.list, activeCards, 'normal', { isV4Preview });
+        if (!v.valid) {
+          if (v.removedCards && v.removedCards.length > 0) {
+            return `"${found.name}" contains card(s) removed in Version 4 Pre-Release. Swap them out in Collection before starting a match.`;
+          }
+          if (v.previewOnlyCards && v.previewOnlyCards.length > 0) {
+            return `"${found.name}" contains Pre-Release only card(s). Swap them out or turn on Version 4 Pre-Release in Announcements.`;
+          }
+          return `"${found.name}" is invalid for this ruleset. Update it in Collection first.`;
+        }
+      }
+      return null;
+    },
+    [activeCards, equippedDeckIds, isV4Preview, userDecks]
+  );
+
   const checkSingletonDeckReady = useCallback(
     (choice: SideChoice): string | null => {
+      const sides: Side[] = choice === 'B' ? ['B'] : choice === 'P' ? ['P'] : ['B', 'P'];
+      for (const s of sides) {
+        const eqId = equippedSingletonDeckIds[s];
+        if (eqId) {
+          const found = userDecks.find((d) => d.id === eqId && d.side === s && getDeckFormat(d) === 'singleton');
+          if (found) {
+            const v = validateDeckList(s, found.list, activeCards, 'singleton', { isV4Preview });
+            if (!v.valid) {
+              if (v.removedCards && v.removedCards.length > 0) {
+                return `"${found.name}" contains card(s) removed in Version 4 Pre-Release. Swap them out in Collection before starting a match.`;
+              }
+              if (v.previewOnlyCards && v.previewOnlyCards.length > 0) {
+                return `"${found.name}" contains Pre-Release only card(s). Swap them out or turn on Version 4 Pre-Release in Announcements.`;
+              }
+            }
+          }
+        }
+      }
       const hasB = !!equippedSingletonDeckCodesRef.current.B;
       const hasP = !!equippedSingletonDeckCodesRef.current.P;
       if (choice === 'B' && !hasB) {
@@ -2829,7 +2901,7 @@ export default function App() {
       }
       return null;
     },
-    []
+    [activeCards, equippedSingletonDeckIds, isV4Preview, userDecks]
   );
 
   // Menu actions
@@ -2842,6 +2914,14 @@ export default function App() {
     }
     if (playMode === 'singleton') {
       const err = checkSingletonDeckReady(sideChoice);
+      if (err) {
+        playUiError();
+        setMenuStatus(err);
+        showToast(err);
+        return;
+      }
+    } else if (playMode === 'standard') {
+      const err = checkNormalDeckReady(sideChoice);
       if (err) {
         playUiError();
         setMenuStatus(err);
@@ -2882,6 +2962,7 @@ export default function App() {
         side: sideChoice,
         mode: playMode,
         targetWins: playMode === 'draft' ? draftTargetWins : undefined,
+        isV4Preview: isV4PreviewRef.current,
       });
       startHeartbeat();
     };
@@ -2938,7 +3019,7 @@ export default function App() {
         }
       }
     };
-  }, [checkSingletonDeckReady, draftTargetWins, enterRoom, playMode, playerName, sendMsg, showToast, sideChoice, startHeartbeat, stopSocket]);
+  }, [checkNormalDeckReady, checkSingletonDeckReady, draftTargetWins, enterRoom, playMode, playerName, sendMsg, showToast, sideChoice, startHeartbeat, stopSocket]);
 
   const handlePlayBot = useCallback(async () => {
     const pveMode: PlayMode = playMode === 'draft' ? 'draft' : 'standard';
@@ -2947,9 +3028,18 @@ export default function App() {
       showToast('Coming soon!');
       return;
     }
+    if (pveMode !== 'draft') {
+      const err = checkNormalDeckReady(sideChoice);
+      if (err) {
+        playUiError();
+        setMenuStatus(err);
+        showToast(err);
+        return;
+      }
+    }
     store.set('abbp_name', playerName.trim().slice(0, 16));
     try {
-      const r = await fetch('/api/new-room');
+      const r = await fetch(`/api/new-room?preview=${isV4PreviewRef.current ? '1' : '0'}`);
       if (!r.ok) {
         const bodyText = await r.text().catch(() => '');
         if (isDailyLimitHttpResponse(r.status, bodyText)) {
@@ -2970,7 +3060,7 @@ export default function App() {
       playUiError();
       setMenuStatus('Could not start bot match. Try again.');
     }
-  }, [botDifficulty, draftTargetWins, enterRoom, playMode, playerName, showToast, sideChoice]);
+  }, [botDifficulty, checkNormalDeckReady, draftTargetWins, enterRoom, playMode, playerName, showToast, sideChoice]);
 
   const handleCreatePrivate = useCallback(async (noTimer = false) => {
     const cleanName = playerName.trim().slice(0, 16);
@@ -2987,10 +3077,21 @@ export default function App() {
         showToast(err);
         return;
       }
+    } else if (playMode === 'standard') {
+      const err = checkNormalDeckReady(sideChoice);
+      if (err) {
+        playUiError();
+        setMenuStatus(err);
+        showToast(err);
+        return;
+      }
     }
     store.set('abbp_name', cleanName);
     try {
-      const rq = new URLSearchParams({ mode: playMode });
+      const rq = new URLSearchParams({
+        mode: playMode,
+        preview: isV4PreviewRef.current ? '1' : '0',
+      });
       if (playMode === 'draft') rq.set('targetWins', String(draftTargetWins));
       if (noTimer) rq.set('noTimer', '1');
       const r = await fetch(`/api/new-room?${rq.toString()}`);
@@ -3010,7 +3111,7 @@ export default function App() {
       playUiError();
       setMenuStatus('Could not create a room. Try again.');
     }
-  }, [checkSingletonDeckReady, draftTargetWins, enterRoom, playMode, playerName, showToast, sideChoice]);
+  }, [checkNormalDeckReady, checkSingletonDeckReady, draftTargetWins, enterRoom, playMode, playerName, showToast, sideChoice]);
 
   const handleJoinPrivate = useCallback(() => {
     const cleanName = playerName.trim().slice(0, 16);
@@ -3056,7 +3157,11 @@ export default function App() {
       const found = allDecks.find(
         (d) => d.id === equippedDeckIds[s] && d.side === s && getDeckFormat(d) === 'normal'
       );
-      if (found && !found.builtIn && validateDeckList(found.side, found.list, undefined, 'normal').valid) {
+      if (
+        found &&
+        !found.builtIn &&
+        validateDeckList(found.side, found.list, activeCards, 'normal', { isV4Preview }).valid
+      ) {
         return encodeDeckCode(found);
       }
       return null;
@@ -3066,7 +3171,7 @@ export default function App() {
         (d) =>
           d.side === s &&
           getDeckFormat(d) === 'singleton' &&
-          validateDeckList(d.side, d.list, undefined, 'singleton').valid
+          validateDeckList(d.side, d.list, activeCards, 'singleton', { isV4Preview }).valid
       );
       const picked =
         (equippedSingletonDeckIds[s] ? validSingleton.find((d) => d.id === equippedSingletonDeckIds[s]) : null) ||
@@ -3076,7 +3181,7 @@ export default function App() {
     };
     equippedDeckCodesRef.current = { B: normalCodeFor('B'), P: normalCodeFor('P') };
     equippedSingletonDeckCodesRef.current = { B: singletonCodeFor('B'), P: singletonCodeFor('P') };
-  }, [equippedDeckIds, equippedSingletonDeckIds, userDecks]);
+  }, [activeCards, equippedDeckIds, equippedSingletonDeckIds, isV4Preview, userDecks]);
 
   const handleSelectSideChoice = useCallback((choice: SideChoice) => {
     setSideChoice(choice);
@@ -3103,7 +3208,13 @@ export default function App() {
 
   const handleSaveUserDeck = useCallback((deck: SavedDeck) => {
     const format = getDeckFormat(deck);
-    const isValidForFormat = validateDeckList(deck.side, deck.list, undefined, format).valid;
+    const isValidForFormat = validateDeckList(
+      deck.side,
+      deck.list,
+      activeCardsRef.current,
+      format,
+      { isV4Preview: isV4PreviewRef.current }
+    ).valid;
     let updatedDecks: SavedDeck[] = [];
     setUserDecks((prev) => {
       const exists = prev.some((d) => d.id === deck.id);
@@ -3136,7 +3247,9 @@ export default function App() {
             d.id !== deck.id &&
             d.side === deck.side &&
             getDeckFormat(d) === 'singleton' &&
-            validateDeckList(d.side, d.list, undefined, 'singleton').valid
+            validateDeckList(d.side, d.list, activeCardsRef.current, 'singleton', {
+              isV4Preview: isV4PreviewRef.current,
+            }).valid
         );
         const nextId = nextValid?.id ?? null;
         if (nextId) {
@@ -3181,7 +3294,9 @@ export default function App() {
             (d) =>
               d.side === s &&
               getDeckFormat(d) === 'singleton' &&
-              validateDeckList(s, d.list, undefined, 'singleton').valid
+              validateDeckList(s, d.list, activeCardsRef.current, 'singleton', {
+                isV4Preview: isV4PreviewRef.current,
+              }).valid
           );
           next[s] = fallback?.id ?? null;
           const key = s === 'B' ? 'abbp_equipped_singleton_B' : 'abbp_equipped_singleton_P';
@@ -4155,7 +4270,7 @@ export default function App() {
                       data-flip-key={String(h.uid)}
                       type="button"
                       className={cls}
-                      aria-label={`${card.name}, cost ${liveCost}${h.ok ? ', playable' : h.recalledThisRound ? ', recalled this round' : ''}`}
+                      aria-label={`${card.name}, cost ${liveCost}${h.ok ? ', playable' : h.locked ? ', locked' : h.recalledThisRound ? ', recalled this round' : ''}`}
                       onClick={() => handleHandClick(h.uid)}
                       onPointerDown={() => handleHandPointerDown(h.uid)}
                     >
@@ -4210,11 +4325,38 @@ export default function App() {
       )}
 
       {/* Slim floating status / target prompt (only when actively choosing a board/hand target or waiting) */}
-      {floatingHint && !isMulligan && (
-        <div className="live-floating-hint" data-testid="live-floating-hint" role="status" aria-live="polite">
-          <FormattedDesc text={floatingHint} />
-        </div>
-      )}
+      {floatingHint && !isMulligan && (() => {
+        const inlineChoiceOpts =
+          pendingMine &&
+          (!pendingMine.ui || pendingMine.ui.kind === 'boardTarget' || pendingMine.ui.kind === 'handPick')
+            ? pendingMine.options.filter((o) => o.kind === 'choice')
+            : [];
+        return (
+          <div
+            className={`live-floating-hint${inlineChoiceOpts.length > 0 ? ' has-actions' : ''}`}
+            data-testid="live-floating-hint"
+            role="status"
+            aria-live="polite"
+          >
+            <FormattedDesc text={floatingHint} />
+            {inlineChoiceOpts.length > 0 && (
+              <div className="floating-hint-actions">
+                {inlineChoiceOpts.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    className="floating-hint-action-btn"
+                    data-testid={`floating-choice-${opt.key}`}
+                    onClick={() => dispatchChoice(opt.key)}
+                  >
+                    {opt.label || opt.key}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Post-game floating action bar when user dismissed EndModal to view the board */}
       {view && side && view.winner && endDismissed && (() => {

@@ -165,11 +165,16 @@ test('Night Vision Goggles supports single-step reorder and forbids Cancel after
 
 test('Gaia & AT-ST reveal deck cards with deckPeek UI and disallow Cancel', () => {
   const S1 = mk(8, 'B');
+  assert.match(CARDS.gaia.text, /put 1 in your hand/);
+  assert.doesNotMatch(CARDS.gaia.text, /keep 1/i);
   const gaiaUid = give(S1, 'B', 'gaia');
   assert.equal(act(S1, 'B', { type: 'play', uid: gaiaUid, lane: 1 }, 100).ok, true);
   assert.equal(S1.pending?.ui?.kind, 'deckPeekKeep');
   assert.equal(S1.pending?.ui?.canCancel, false);
   assert.equal(S1.pending?.ui?.cards?.length, 4);
+  assert.match(S1.pending?.prompt || '', /put in your hand/i);
+  assert.match(S1.pending?.ui?.title || '', /put in your hand/i);
+  assert.equal(S1.pending?.ui?.cardActionLabel, 'Put in hand');
   assert.equal(act(S1, 'B', { type: 'cancelPlay' }, 105).ok, false);
 
   const S2 = mk(8, 'P');
@@ -179,6 +184,28 @@ test('Gaia & AT-ST reveal deck cards with deckPeek UI and disallow Cancel', () =
   assert.equal(S2.pending?.ui?.canCancel, false);
   assert.equal(S2.pending?.ui?.cards?.length, 3);
   assert.equal(act(S2, 'P', { type: 'cancelPlay' }, 105).ok, false);
+});
+
+test('Join the Pork side presents available pigs directly without mentioning mill or discard pile', () => {
+  const S = mk(8, 'P');
+  const p1 = { uid: ++S.uidc, key: 'desert_pig' };
+  const p2 = { uid: ++S.uidc, key: 'minion_pig' };
+  const t1 = { uid: ++S.uidc, key: 'missile_strike' };
+  const t2 = { uid: ++S.uidc, key: 'missile_strike' };
+  // Top of deck is end of array
+  S.players.P.deck = [t2, p2, t1, p1];
+  const jpsUid = give(S, 'P', 'join_the_pork_side');
+  assert.equal(act(S, 'P', { type: 'play', uid: jpsUid }, 100).ok, true);
+  assert.equal(S.pending?.ui?.kind, 'deckPeekKeep');
+  assert.equal(S.pending?.ui?.cardActionLabel, 'Summon');
+  assert.equal(S.pending?.ui?.discardOwner, undefined);
+  assert.deepEqual(
+    S.pending?.ui?.cards?.map((c) => c.key),
+    ['desert_pig', 'minion_pig'],
+  );
+  assert.doesNotMatch(S.pending?.prompt || '', /mill|discard/i);
+  assert.doesNotMatch(S.pending?.ui?.title || '', /mill|discard/i);
+  assert.doesNotMatch(S.pending?.ui?.subtitle || '', /mill|discard/i);
 });
 
 test('Thunderbird uses Yes/No -> handPick loop; Cancel allowed before 1st discard and blocked after', () => {

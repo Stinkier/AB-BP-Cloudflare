@@ -16,6 +16,28 @@ export interface AnchoredTrickVisual {
   phase: 'active' | 'shrinking';
 }
 
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderChoiceTitle(text: string, cardName?: string | null) {
+  if (!cardName || !cardName.trim()) {
+    return <FormattedDesc text={text} />;
+  }
+  const re = new RegExp(`(${escapeRegex(cardName.trim())})`, 'gi');
+  const parts = text.split(re);
+  if (parts.length <= 1) {
+    return <FormattedDesc text={text} />;
+  }
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? <span key={i}>{part}</span> : part ? <FormattedDesc key={i} text={part} /> : null
+      )}
+    </>
+  );
+}
+
 /* ============================================================================
    1. SPLIT FULL-CARD OVERLAY (Waiter Chuck, Avian Academy, Energonicons,
       Balanced pigs, Assembly line, AT-AT)
@@ -41,6 +63,7 @@ export function SplitCardChoiceOverlay({
 
   if (!ui || ui.kind !== 'splitCards' || splitOptions.length === 0) return null;
 
+  const hideHeader = Boolean(ui.hideHeader);
   const title =
     ui.title || (ui.stepTotal && ui.stepTotal > 1 ? `Choose one (${ui.stepIndex ?? 1}/${ui.stepTotal})` : 'Choose one');
   const canCancel = Boolean(ui.canCancel && onCancel);
@@ -50,38 +73,56 @@ export function SplitCardChoiceOverlay({
       className="choice-overlay-scrim split-choice-scrim"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={hideHeader && sourceCard ? sourceCard.name : title}
       data-testid="split-card-choice-overlay"
     >
       <div className="split-choice-stage">
-        <div className="choice-header-box" data-testid="choice-header-box">
-          <FormattedDesc text={title} />
-        </div>
+        {!hideHeader && (
+          <div className="choice-header-box" data-testid="choice-header-box">
+            {renderChoiceTitle(title, sourceCard?.name)}
+          </div>
+        )}
         {sourceCard ? (
           <div
             className={`split-cards-grid count-${splitOptions.length}`}
             data-testid="split-cards-grid"
           >
-            {splitOptions.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                className={`split-card-btn ${opt.disabled ? 'is-disabled' : ''}`.trim()}
-                aria-disabled={opt.disabled || undefined}
-                data-testid={`split-option-${opt.key}`}
-                aria-label={`${sourceCard.name}: ${opt.text}${opt.disabled ? ' (unavailable)' : ''}`}
-                onClick={() => {
-                  if (opt.disabled) {
-                    playUiError();
-                    return;
-                  }
-                  playUiTabSelect();
-                  onChoose(opt.key);
-                }}
-              >
-                <FullCard card={sourceCard} textOverride={opt.text} />
-              </button>
-            ))}
+            {splitOptions.map((opt) => {
+              const variantCard =
+                opt.cost != null || opt.atk != null || opt.hp != null
+                  ? {
+                      ...sourceCard,
+                      cost: opt.cost ?? sourceCard.cost,
+                      atk: opt.atk ?? sourceCard.atk,
+                      hp: opt.hp ?? sourceCard.hp,
+                    }
+                  : sourceCard;
+              const statDesc =
+                variantCard.type === 'unit' && variantCard.atk != null && variantCard.hp != null
+                  ? `${variantCard.cost} ${variantCard.side === 'P' ? 'snouts' : 'eggs'}, ${variantCard.atk}|${variantCard.hp}`
+                  : `${variantCard.cost} ${variantCard.side === 'P' ? 'snouts' : 'eggs'}`;
+              const labelBody = opt.text.trim().length > 0 ? opt.text : statDesc;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  className={`split-card-btn ${opt.disabled ? 'is-disabled' : ''}`.trim()}
+                  aria-disabled={opt.disabled || undefined}
+                  data-testid={`split-option-${opt.key}`}
+                  aria-label={`${sourceCard.name}: ${labelBody}${opt.disabled ? ' (unavailable)' : ''}`}
+                  onClick={() => {
+                    if (opt.disabled) {
+                      playUiError();
+                      return;
+                    }
+                    playUiTabSelect();
+                    onChoose(opt.key);
+                  }}
+                >
+                  <FullCard card={variantCard} textOverride={opt.text} />
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div className="focused-popup-box" data-testid="split-cards-grid">
@@ -144,10 +185,14 @@ export function DeckPeekReorderOverlay({
   const initialCards = ui?.cards || [];
   const cardsSig = initialCards.map((c) => c.uid).join(',');
 
+  const allowBottom = ui?.kind === 'deckReorder' && Boolean(ui.allowBottom);
+
   const [order, setOrder] = useState<number[]>(() => initialCards.map((_, i) => i));
+  const [bottomSet, setBottomSet] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     setOrder(initialCards.map((_, i) => i));
+    setBottomSet({});
     playUiPopupEnter();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui?.kind, cardsSig]);
@@ -165,8 +210,25 @@ export function DeckPeekReorderOverlay({
       ? order.map((idx) => initialCards[idx])
       : initialCards;
 
-  const rankLabelFor = (slotIdx: number) =>
-    slotIdx === 0 ? 'Top' : slotIdx === 1 ? '2nd' : slotIdx === 2 ? '3rd' : `#${slotIdx + 1}`;
+  const topOrdered = allowBottom ? orderedCards.filter((c) => !bottomSet[c.uid]) : orderedCards;
+  const botOrdered = allowBottom ? orderedCards.filter((c) => Boolean(bottomSet[c.uid])) : [];
+
+  const rankLabelFor = (slotIdx: number, uid: number) => {
+    if (allowBottom) {
+      if (bottomSet[uid]) {
+        const bi = botOrdered.findIndex((c) => c.uid === uid);
+        return botOrdered.length > 1 ? `Bot #${bi + 1}` : 'Bottom';
+      }
+      const ti = topOrdered.findIndex((c) => c.uid === uid);
+      return ti === 0 ? 'Top' : ti === 1 ? '2nd' : ti === 2 ? '3rd' : `Top #${ti + 1}`;
+    }
+    return slotIdx === 0 ? 'Top' : slotIdx === 1 ? '2nd' : slotIdx === 2 ? '3rd' : `#${slotIdx + 1}`;
+  };
+
+  const toggleBottom = (uid: number) => {
+    playUiTabSelect();
+    setBottomSet((prev) => ({ ...prev, [uid]: !prev[uid] }));
+  };
 
   const swapAt = (idx: number, delta: -1 | 1) => {
     const nextIdx = idx + delta;
@@ -192,7 +254,7 @@ export function DeckPeekReorderOverlay({
       <div className={`deck-peek-stage ${isVerticalStack ? 'is-vertical-stack' : ''}`.trim()}>
         <div className="choice-header-box">
           <div>
-            <FormattedDesc text={ui.title || pending.prompt} />
+            {renderChoiceTitle(ui.title || pending.prompt, ui.sourceCardKey ? cards[ui.sourceCardKey]?.name : null)}
           </div>
           {ui.subtitle && (
             <div className="choice-header-sub">
@@ -211,9 +273,15 @@ export function DeckPeekReorderOverlay({
           {orderedCards.map((item, slotIdx) => {
             const card = cards[item.key];
             if (!card) return null;
-            const rank = ui.kind === 'deckReorder' ? rankLabelFor(slotIdx) : item.rankLabel;
-            const rankCls =
-              slotIdx === 0 ? 'rank-top' : slotIdx === 1 ? 'rank-second' : 'rank-third';
+            const isBottom = allowBottom && Boolean(bottomSet[item.uid]);
+            const rank = ui.kind === 'deckReorder' ? rankLabelFor(slotIdx, item.uid) : item.rankLabel;
+            const rankCls = isBottom
+              ? 'rank-bottom'
+              : slotIdx === 0
+                ? 'rank-top'
+                : slotIdx === 1
+                  ? 'rank-second'
+                  : 'rank-third';
 
             if (isVerticalStack) {
               return (
@@ -240,26 +308,41 @@ export function DeckPeekReorderOverlay({
                   </button>
                   {ui.kind === 'deckReorder' && (
                     <div className="deck-reorder-arrows is-vertical" aria-label={`Move ${card.name}`}>
-                      <button
-                        type="button"
-                        className="reorder-arrow-btn"
-                        data-testid={`reorder-up-${slotIdx}`}
-                        disabled={slotIdx === 0}
-                        aria-label={`Move ${card.name} up`}
-                        onClick={() => swapAt(slotIdx, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="reorder-arrow-btn"
-                        data-testid={`reorder-down-${slotIdx}`}
-                        disabled={slotIdx === orderedCards.length - 1}
-                        aria-label={`Move ${card.name} down`}
-                        onClick={() => swapAt(slotIdx, 1)}
-                      >
-                        ↓
-                      </button>
+                      {orderedCards.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="reorder-arrow-btn"
+                            data-testid={`reorder-up-${slotIdx}`}
+                            disabled={slotIdx === 0}
+                            aria-label={`Move ${card.name} up`}
+                            onClick={() => swapAt(slotIdx, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="reorder-arrow-btn"
+                            data-testid={`reorder-down-${slotIdx}`}
+                            disabled={slotIdx === orderedCards.length - 1}
+                            aria-label={`Move ${card.name} down`}
+                            onClick={() => swapAt(slotIdx, 1)}
+                          >
+                            ↓
+                          </button>
+                        </>
+                      )}
+                      {allowBottom && (
+                        <button
+                          type="button"
+                          className={`reorder-zone-btn ${isBottom ? 'is-bottom' : 'is-top'}`}
+                          data-testid={`reorder-zone-${slotIdx}`}
+                          aria-label={`Place ${card.name} on ${isBottom ? 'top' : 'bottom'} of deck`}
+                          onClick={() => toggleBottom(item.uid)}
+                        >
+                          {isBottom ? 'Bottom' : 'Top'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -292,7 +375,7 @@ export function DeckPeekReorderOverlay({
                       onChoose(item.optionKey!);
                     }}
                   >
-                    Keep
+                    {ui.cardActionLabel || 'Keep'}
                   </button>
                 )}
               </div>
@@ -321,8 +404,14 @@ export function DeckPeekReorderOverlay({
             data-testid="deck-reorder-confirm"
             onClick={() => {
               playUiTabSelect();
-              const orderedUids = orderedCards.map((c) => c.uid).join(',');
-              onChoose(`reorder:${orderedUids}`);
+              if (allowBottom) {
+                const topUids = topOrdered.map((c) => c.uid).join(',');
+                const botUids = botOrdered.map((c) => c.uid).join(',');
+                onChoose(`reorderTB:${topUids}|${botUids}`);
+              } else {
+                const orderedUids = orderedCards.map((c) => c.uid).join(',');
+                onChoose(`reorder:${orderedUids}`);
+              }
             }}
           >
             Confirm
@@ -378,7 +467,7 @@ export function FocusedCardPopup({
         <div className="focused-popup-box">
           {srcCard && <div className="focused-popup-source">{srcCard.name}</div>}
           <h3 className="focused-popup-title">
-            <FormattedDesc text={ui.title || pending.prompt} />
+            {renderChoiceTitle(ui.title || pending.prompt, ui.sourceCardKey ? cards[ui.sourceCardKey]?.name : null)}
           </h3>
           {ui.subtitle && (
             <p className="focused-popup-sub">
@@ -443,7 +532,7 @@ export function FocusedCardPopup({
         <div className="focused-popup-box">
           {srcCard && <div className="focused-popup-source">{srcCard.name}</div>}
           <h3 className="focused-popup-title">
-            <FormattedDesc text={ui.title || pending.prompt} />
+            {renderChoiceTitle(ui.title || pending.prompt, ui.sourceCardKey ? cards[ui.sourceCardKey]?.name : null)}
           </h3>
           {ui.subtitle && (
             <p className="focused-popup-sub">
@@ -515,7 +604,7 @@ export function FocusedCardPopup({
       <div className="focused-popup-box is-card-reveal">
         {srcCard && <div className="focused-popup-source">{srcCard.name}</div>}
         <h3 className="focused-popup-title">
-          <FormattedDesc text={ui.title || pending.prompt} />
+          {renderChoiceTitle(ui.title || pending.prompt, ui.sourceCardKey ? cards[ui.sourceCardKey]?.name : null)}
         </h3>
         {ui.subtitle && (
           <p className="focused-popup-sub">
@@ -639,7 +728,7 @@ export function AnchoredBoardPopup({
         }
       >
         <div className="anchored-choice-title">
-          <FormattedDesc text={ui.title || pending.prompt} />
+          {ui.title || pending.prompt}
         </div>
         {ui.subtitle && (
           <div className="anchored-choice-sub">

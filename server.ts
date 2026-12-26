@@ -7,7 +7,13 @@ import { createServer as createViteServer } from 'vite';
 import * as E from './src/game/engine';
 import * as D from './src/game/draft';
 import { computeNextAlarm } from './src/game/alarmScheduler';
-import { publicCards, type Side } from './src/game/cards';
+import { type Side } from './src/game/cards';
+import { getActivePublicCards } from './src/data/v4PreviewOverrides';
+import {
+  getRoomPreviewMismatchError,
+  parseIsV4Preview,
+  sameRuleset,
+} from './src/utils/previewIsolation';
 import { DECKS } from './src/game/decks';
 import { decodeDeckCode, validateDeckList } from './src/game/deckUtils';
 import { chooseBotAction } from './src/game/bot';
@@ -85,12 +91,14 @@ interface QueueEntry {
   side: Side | 'any';
   mode: RoomMode;
   targetWins: D.DraftTargetWins;
+  isV4Preview: boolean;
   t: number;
 }
 
 const lobbyQueue = new Map<WebSocket, QueueEntry>();
 
 function sameFormat(a: QueueEntry, b: QueueEntry) {
+  if (!sameRuleset(a, b)) return false;
   if (a.mode !== b.mode) return false;
   if (a.mode === 'draft' && a.targetWins !== b.targetWins) return false;
   return true;
@@ -132,6 +140,7 @@ function handleQueueConnection(ws: WebSocket) {
       side: m.side === 'B' || m.side === 'P' ? m.side : 'any',
       mode: parseMode(m.mode),
       targetWins: parseTargetWins(m.targetWins),
+      isV4Preview: parseIsV4Preview(m.isV4Preview),
       t: Date.now(),
     };
 
@@ -160,8 +169,22 @@ function handleQueueConnection(ws: WebSocket) {
     lobbyQueue.delete(hit.ws);
     const [mine, theirs] = assignSides(entry, hit);
     const code = roomCode();
-    safeSend(ws, { type: 'matched', code, side: mine, mode: entry.mode, targetWins: entry.targetWins });
-    safeSend(hit.ws, { type: 'matched', code, side: theirs, mode: entry.mode, targetWins: entry.targetWins });
+    safeSend(ws, {
+      type: 'matched',
+      code,
+      side: mine,
+      mode: entry.mode,
+      targetWins: entry.targetWins,
+      isV4Preview: entry.isV4Preview,
+    });
+    safeSend(hit.ws, {
+      type: 'matched',
+      code,
+      side: theirs,
+      mode: entry.mode,
+      targetWins: entry.targetWins,
+      isV4Preview: entry.isV4Preview,
+    });
     safeClose(ws, 1000, 'matched');
     safeClose(hit.ws, 1000, 'matched');
   });
@@ -188,6 +211,7 @@ class GameRoom {
   mode: RoomMode = 'standard';
   targetWins: D.DraftTargetWins = 3;
   noTimer = false;
+  isV4Preview = false;
   modeLocked = false;
   seats: Record<Side, SeatInfo | null> = { B: null, P: null };
   rematch: Record<Side, boolean> = { B: false, P: false };
@@ -285,6 +309,7 @@ class GameRoom {
       noTimer: !!this.botSide || this.noTimer,
       autoContinuePostGame: !this.botSide && !this.noTimer,
       timeScale,
+      isV4Preview: this.isV4Preview,
     });
     if (this.botSide) {
       D.runBotDraftForSide(this.draft, this.botSide, now);
@@ -305,11 +330,13 @@ class GameRoom {
       now,
       timeScale,
       noTimer: !!this.botSide || this.noTimer,
+      isV4Preview: this.isV4Preview,
     });
     this.lastCompletedReplay = null;
     this.replayRecorder = createReplayRecorder(this.S, {
       format: 'draft',
       vsBot: !!this.botSide,
+      isV4Preview: this.isV4Preview,
       now,
     });
     this.rematch = { B: false, P: false };
@@ -330,11 +357,13 @@ class GameRoom {
       now,
       timeScale,
       noTimer: !!this.botSide || this.noTimer,
+      isV4Preview: this.isV4Preview,
     });
     this.lastCompletedReplay = null;
     this.replayRecorder = createReplayRecorder(this.S, {
       format: this.mode === 'singleton' ? 'singleton' : 'standard',
       vsBot: !!this.botSide,
+      isV4Preview: this.isV4Preview,
       now,
     });
     this.rematch = { B: false, P: false };
@@ -405,12 +434,28 @@ class GameRoom {
     const rawSdeckB = reqUrl.searchParams.get('sdeckB');
     const rawSdeckP = reqUrl.searchParams.get('sdeckP');
 
+    const rawPreview = parseIsV4Preview(
+      reqUrl.searchParams.get('preview') ?? reqUrl.searchParams.get('isV4Preview')
+    );
+
     if (!this.modeLocked) {
       this.mode = parseMode(rawMode);
       this.targetWins = parseTargetWins(rawTargetWins);
-      // Turn-timer disabling is locked strictly at room creation time and cannot be changed later.
+      // Turn-timer disabling and ruleset are locked strictly at room creation time and cannot be changed later.
       this.noTimer = reqUrl.searchParams.get('noTimer') === '1';
+      this.isV4Preview = rawPreview;
       this.modeLocked = true;
+    } else {
+      const mismatchErr = getRoomPreviewMismatchError(this.isV4Preview, rawPreview);
+      if (mismatchErr) {
+        safeSend(ws, {
+          type: 'error',
+          fatal: true,
+          code: 'preview_mismatch',
+          msg: mismatchErr,
+        });
+        return safeClose(ws, 1008, 'preview mismatch');
+      }
     }
 
     let seat: Side | null =
@@ -431,12 +476,13 @@ class GameRoom {
               : 'P'
             : free[0];
       let validCustomDeck: [string, number][] | undefined;
+      const roomCards = getActivePublicCards(this.isV4Preview);
       if (this.mode === 'standard') {
         const seatDeckCode = (seat === 'B' ? rawDeckB : rawDeckP) || rawDeckCode;
         if (seatDeckCode) {
           const decoded = decodeDeckCode(seatDeckCode);
           if (decoded.ok && decoded.deck && decoded.deck.side === seat) {
-            const check = validateDeckList(seat, decoded.deck.list, undefined, 'normal');
+            const check = validateDeckList(seat, decoded.deck.list, roomCards, 'normal', { isV4Preview: this.isV4Preview });
             if (check.valid) validCustomDeck = decoded.deck.list;
           }
         }
@@ -449,7 +495,7 @@ class GameRoom {
         if (seatDeckCode) {
           const decoded = decodeDeckCode(seatDeckCode);
           if (decoded.ok && decoded.deck && decoded.deck.side === seat) {
-            const check = validateDeckList(seat, decoded.deck.list, undefined, 'singleton');
+            const check = validateDeckList(seat, decoded.deck.list, roomCards, 'singleton', { isV4Preview: this.isV4Preview });
             if (check.valid) validCustomDeck = decoded.deck.list;
           }
         }
@@ -522,7 +568,8 @@ class GameRoom {
       mode: this.mode,
       targetWins: this.targetWins,
       noTimer: this.noTimer,
-      cards: publicCards(),
+      isV4Preview: this.isV4Preview,
+      cards: getActivePublicCards(this.isV4Preview),
       anim: E.RULES.ANIM,
       decks: { B: DECKS.B.name, P: DECKS.P.name },
       vsBot: !!this.botSide,
@@ -562,6 +609,7 @@ class GameRoom {
         mode: this.mode,
         targetWins: this.targetWins,
         noTimer: this.noTimer,
+        isV4Preview: this.isV4Preview,
         opponentOnline: online[opp] > 0,
         opponentName: this.seats[opp] ? this.seats[opp]!.name : null,
         rematch: { me: this.rematch[att.side], opp: this.rematch[opp] },
@@ -838,18 +886,32 @@ async function startServer() {
     const rawMode = typeof req.query.mode === 'string' ? req.query.mode : null;
     const rawTargetWins = typeof req.query.targetWins === 'string' ? req.query.targetWins : null;
     const rawNoTimer = typeof req.query.noTimer === 'string' ? req.query.noTimer : null;
-    if (rawMode !== null || rawTargetWins !== null || rawNoTimer !== null) {
+    const rawPreview =
+      typeof req.query.preview === 'string'
+        ? req.query.preview
+        : typeof req.query.isV4Preview === 'string'
+          ? req.query.isV4Preview
+          : null;
+    if (rawMode !== null || rawTargetWins !== null || rawNoTimer !== null || rawPreview !== null) {
       const room = getOrCreateRoom(code);
       room.mode = parseMode(rawMode);
       room.targetWins = parseTargetWins(rawTargetWins);
       room.noTimer = rawNoTimer === '1' || rawNoTimer === 'true';
+      room.isV4Preview = parseIsV4Preview(rawPreview);
       room.modeLocked = true;
     }
     res.json({ code });
   });
 
-  app.get('/api/cards', (_req, res) => {
-    res.json({ cards: publicCards(), decks: DECKS });
+  app.get('/api/cards', (req, res) => {
+    const rawPreview =
+      typeof req.query.preview === 'string'
+        ? req.query.preview
+        : typeof req.query.isV4Preview === 'string'
+          ? req.query.isV4Preview
+          : null;
+    const isV4 = parseIsV4Preview(rawPreview);
+    res.json({ cards: getActivePublicCards(isV4), decks: DECKS, isV4Preview: isV4 });
   });
 
   app.get('/api/health', (_req, res) => {

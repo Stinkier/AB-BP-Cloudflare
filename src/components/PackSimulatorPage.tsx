@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import { publicCards, type PublicCard, type Rarity } from '../game/cards';
+import { type PublicCard, type Rarity } from '../game/cards';
+import { getActivePublicCards } from '../data/v4PreviewOverrides';
+import { getPreReleaseUpdates, subscribePreReleaseUpdates } from '../utils/preRelease';
 import {
   DIGITAL_BATCH_SIZE,
   PHYSICAL_BATCH_SIZE,
@@ -119,7 +121,9 @@ function getCrateMaterial(mode: PackMode, product: PackProduct): CrateMaterial {
 }
 
 export function PackSimulatorPage({ visible, onClose, onOpenAudio }: PackSimulatorPageProps) {
-  const allCards = useMemo<Record<string, PublicCard>>(() => publicCards(), []);
+  const [isV4Preview, setIsV4Preview] = useState<boolean>(() => getPreReleaseUpdates());
+  useEffect(() => subscribePreReleaseUpdates(setIsV4Preview), []);
+  const allCards = useMemo<Record<string, PublicCard>>(() => getActivePublicCards(isV4Preview), [isV4Preview]);
   const pools = useMemo(
     () => ({
       all: buildCollectiblePackPool(allCards, 'all'),

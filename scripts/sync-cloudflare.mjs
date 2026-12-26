@@ -22,6 +22,15 @@ function syncCloudflarePublic() {
     fs.copyFileSync(path.join(distDir, 'tutorial.html'), path.join(cfPublicDir, 'tutorial.html'));
   }
 
+  // Copy all other top-level static files from dist/ (e.g. fonts, Home Screen sprites, favicon, manifest)
+  let rootStaticCount = 0;
+  for (const entry of fs.readdirSync(distDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (entry.name === 'index.html' || entry.name === 'tutorial.html') continue;
+    fs.copyFileSync(path.join(distDir, entry.name), path.join(cfPublicDir, entry.name));
+    rootStaticCount += 1;
+  }
+
   const distAssetsDir = path.join(distDir, 'assets');
   const cfAssetsDir = path.join(cfPublicDir, 'assets');
   fs.mkdirSync(cfAssetsDir, { recursive: true });
@@ -76,7 +85,7 @@ function syncCloudflarePublic() {
   }
 
   console.log(
-    `[sync-cloudflare] Synced fresh dist/ -> cloudflare/public/ (${referencedAistudioFiles.size} media assets${audioSynced ? ', official-audio synced' : ', no official-audio'})`
+    `[sync-cloudflare] Synced fresh dist/ -> cloudflare/public/ (${rootStaticCount} root static files, ${referencedAistudioFiles.size} media assets${audioSynced ? ', official-audio synced' : ', no official-audio'})`
   );
 }
 

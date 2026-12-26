@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { publicCards, type Side } from '../game/cards';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Side } from '../game/cards';
+import { getActivePublicCards } from '../data/v4PreviewOverrides';
 import { DRAFT_TARGET_WINS_OPTIONS, type DraftTargetWins } from '../game/draft';
 import {
   getDeckFormat,
@@ -16,6 +17,10 @@ import {
   playUiTabSelect,
 } from '../utils/audio';
 import {
+  PRE_RELEASE_NAME,
+  PRE_RELEASE_ON_LABEL,
+  PRE_RELEASE_TRY_LABEL,
+  getHideV4ChangelogAuto,
   getPreReleaseUpdates,
   setPreReleaseUpdates,
   subscribePreReleaseUpdates,
@@ -23,6 +28,8 @@ import {
 import { BirdSilhouetteSvg, CardBack, PigSilhouetteSvg } from './CardVisuals';
 import { AudioIconButton } from './AudioControlsModal';
 import { ReloadedButton } from './ReloadedButton';
+import { V4Badge } from './V4Badge';
+import { V4ChangesModal } from './V4ChangesModal';
 
 export type SideChoice = Side | 'any';
 export type PlayMode = 'standard' | 'singleton' | 'draft';
@@ -63,7 +70,13 @@ function MegaphoneSvg() {
   );
 }
 
-function AnnouncementsModal({ onClose }: { onClose: () => void }) {
+function AnnouncementsModal({
+  onClose,
+  onOpenV4Changes,
+}: {
+  onClose: () => void;
+  onOpenV4Changes: () => void;
+}) {
   const [preReleaseOn, setPreReleaseOn] = useState<boolean>(() => getPreReleaseUpdates());
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -81,6 +94,9 @@ function AnnouncementsModal({ onClose }: { onClose: () => void }) {
     setPreReleaseUpdates(true);
     playUiTabSelect();
     setConfirmOpen(false);
+    if (!getHideV4ChangelogAuto()) {
+      onOpenV4Changes();
+    }
   };
 
   const handlePreReleaseClick = () => {
@@ -148,10 +164,19 @@ function AnnouncementsModal({ onClose }: { onClose: () => void }) {
               }`}
               data-testid="btn-pre-release-updates"
               aria-pressed={preReleaseOn}
-              title={preReleaseOn ? 'Click to turn off Pre-release Updates' : 'Try Pre-release Updates'}
+              title={preReleaseOn ? `Click to turn off ${PRE_RELEASE_NAME}` : PRE_RELEASE_TRY_LABEL}
               onClick={handlePreReleaseClick}
             >
-              {preReleaseOn ? 'Pre-release Updates: On' : 'Try Pre-release Updates'}
+              {preReleaseOn ? PRE_RELEASE_ON_LABEL : PRE_RELEASE_TRY_LABEL}
+            </button>
+
+            <button
+              type="button"
+              className="match-menu-btn is-secondary announcements-view-changes-btn"
+              data-testid="btn-view-v4-changes"
+              onClick={onOpenV4Changes}
+            >
+              View V4 Changes
             </button>
 
             <a
@@ -172,13 +197,13 @@ function AnnouncementsModal({ onClose }: { onClose: () => void }) {
           className="modal-backdrop audio-modal-backdrop prerelease-confirm-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Pre-release Updates"
+          aria-label={PRE_RELEASE_NAME}
           data-testid="prerelease-confirm-modal"
           onClick={handleCancelConfirm}
         >
           <div className="match-menu-box" onClick={(e) => e.stopPropagation()}>
             <div className="match-menu-head">
-              <h2>Pre-release Updates</h2>
+              <h2>{PRE_RELEASE_NAME}</h2>
               <button
                 type="button"
                 className="match-menu-close"
@@ -191,7 +216,7 @@ function AnnouncementsModal({ onClose }: { onClose: () => void }) {
 
             <div className="match-menu-confirm">
               <p className="match-menu-confirm-copy">
-                Enabling Pre-release Updates unlocks upcoming balance patches, expansions, and new features.
+                Enabling {PRE_RELEASE_NAME} unlocks upcoming balance patches, expansions, and new features.
               </p>
               <p className="match-menu-confirm-copy">
                 You can only play in multiplayer with players who also have this turned on.
@@ -260,7 +285,6 @@ interface MainMenuProps {
   onNotify?: (msg: string) => void;
 }
 
-const ALL_CARDS = publicCards();
 const STARTER_DECKS = getStarterSavedDecks();
 
 export function MainMenu({
@@ -312,6 +336,10 @@ export function MainMenu({
   };
   const [showLevels, setShowLevels] = useState(false);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [v4ChangesOpen, setV4ChangesOpen] = useState(false);
+  const [isV4Preview, setIsV4Preview] = useState<boolean>(() => getPreReleaseUpdates());
+  useEffect(() => subscribePreReleaseUpdates(setIsV4Preview), []);
+  const activeCards = useMemo(() => getActivePublicCards(isV4Preview), [isV4Preview]);
   const [nameError, setNameError] = useState(false);
   const [privateNoTimer, setPrivateNoTimer] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -334,14 +362,20 @@ export function MainMenu({
   };
 
   const playableNormalDecks = [
-    ...STARTER_DECKS,
+    ...STARTER_DECKS.filter(
+      (d) => validateDeckList(d.side, d.list, activeCards, 'normal', { isV4Preview }).valid
+    ),
     ...userDecks.filter(
-      (d) => getDeckFormat(d) === 'normal' && validateDeckList(d.side, d.list, ALL_CARDS, 'normal').valid
+      (d) =>
+        getDeckFormat(d) === 'normal' &&
+        validateDeckList(d.side, d.list, activeCards, 'normal', { isV4Preview }).valid
     ),
   ];
 
   const playableSingletonDecks = userDecks.filter(
-    (d) => getDeckFormat(d) === 'singleton' && validateDeckList(d.side, d.list, ALL_CARDS, 'singleton').valid
+    (d) =>
+      getDeckFormat(d) === 'singleton' &&
+      validateDeckList(d.side, d.list, activeCards, 'singleton', { isV4Preview }).valid
   );
 
   const birdDeck =
@@ -661,16 +695,23 @@ export function MainMenu({
       {menuView === 'home' && (
         <div className="menu-home-shell">
           <div className="menu-top-bar">
-            <button
-              type="button"
-              className="audio-icon-btn menu-announcements-btn"
-              data-testid="btn-menu-announcements"
-              aria-label="Announcements"
-              title="Announcements"
-              onClick={() => setAnnouncementsOpen(true)}
-            >
-              <MegaphoneSvg />
-            </button>
+            <div className="relative flex shrink-0 flex-col items-center">
+              <button
+                type="button"
+                className="audio-icon-btn menu-announcements-btn"
+                data-testid="btn-menu-announcements"
+                aria-label="Announcements"
+                title="Announcements"
+                onClick={() => setAnnouncementsOpen(true)}
+              >
+                <MegaphoneSvg />
+              </button>
+              {isV4Preview && (
+                <div className="pointer-events-none absolute bottom-0 left-1/2 z-10 -translate-x-1/2 translate-y-1/2">
+                  <V4Badge active={isV4Preview} />
+                </div>
+              )}
+            </div>
 
             <div className="menu-rejoin-slot">
               {rejoinInfo && !searching && (
@@ -815,7 +856,7 @@ export function MainMenu({
                 onClick={onOpenCollection}
                 peeking={
                   <img
-                    src="/Home screen Chuck.png"
+                    src="/Home%20screen%20Chuck.png"
                     alt=""
                     aria-hidden="true"
                     className="reloaded-peek-chuck"
@@ -834,7 +875,7 @@ export function MainMenu({
                 onClick={onOpenPackSimulator}
                 peeking={
                   <img
-                    src="/Home screen Helmet pig.webp"
+                    src="/Home%20screen%20Helmet%20pig.webp"
                     alt=""
                     aria-hidden="true"
                     className="reloaded-peek-helmet-pig"
@@ -910,7 +951,10 @@ export function MainMenu({
             >
               ‹ Back
             </button>
-            <h2 className="menu-sub-title">Player vs. Bot</h2>
+            <h2 className="menu-sub-title flex items-center justify-center gap-2">
+              Player vs. Bot
+              <V4Badge active={isV4Preview} />
+            </h2>
             <span className="menu-sub-spacer" aria-hidden="true" />
           </div>
 
@@ -953,7 +997,10 @@ export function MainMenu({
             >
               ‹ Back
             </button>
-            <h2 className="menu-sub-title">Player vs. Player</h2>
+            <h2 className="menu-sub-title flex items-center justify-center gap-2">
+              Player vs. Player
+              <V4Badge active={isV4Preview} />
+            </h2>
             <span className="menu-sub-spacer" aria-hidden="true" />
           </div>
 
@@ -1097,7 +1144,13 @@ export function MainMenu({
         </div>
       )}
 
-      {announcementsOpen && <AnnouncementsModal onClose={() => setAnnouncementsOpen(false)} />}
+      {announcementsOpen && (
+        <AnnouncementsModal
+          onClose={() => setAnnouncementsOpen(false)}
+          onOpenV4Changes={() => setV4ChangesOpen(true)}
+        />
+      )}
+      {v4ChangesOpen && <V4ChangesModal onClose={() => setV4ChangesOpen(false)} />}
     </main>
   );
 }

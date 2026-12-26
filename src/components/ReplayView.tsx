@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { publicCards, type PublicCard, type Side } from '../game/cards';
+import { type PublicCard, type Side } from '../game/cards';
+import { getActivePublicCards } from '../data/v4PreviewOverrides';
 import {
   REPLAY_PIERCE_CARRYOVER_DELAY_MS,
   deriveReplayStepAnimations,
@@ -80,6 +81,8 @@ interface ReplayFloatDmgItem {
 interface ReplayDrawFlyItem {
   id: number;
   side: Side;
+  cardKey?: string;
+  cost?: number;
   fromX: number;
   fromY: number;
   dx: number;
@@ -276,9 +279,9 @@ export function ReplayView({
   onExitReplay,
   onShowToast,
 }: ReplayViewProps) {
-  const resolvedCards = useMemo(
-    () => (Object.keys(cards).length > 0 ? cards : publicCards()),
-    [cards]
+  const resolvedCards = useMemo<Record<string, PublicCard>>(
+    () => getActivePublicCards(Boolean(replay.isV4Preview)),
+    [replay.isV4Preview]
   );
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -476,7 +479,7 @@ export function ReplayView({
         const destCardEl =
           ev.owner === 'me'
             ? (ev.uid != null ? document.getElementById(`replay-bottom-hand-card-${ev.uid}`) : null) ||
-              document.getElementById(`replay-bottom-hand-card-idx-${ev.handIndex}`) ||
+              document.querySelector<HTMLElement>(`[data-bottom-card-idx="${ev.handIndex}"]`) ||
               document.getElementById('replay-bottom-hand-row')
             : (ev.uid != null
                 ? document.querySelector<HTMLElement>(`[data-opp-card-uid="${ev.uid}"]`)
@@ -487,9 +490,16 @@ export function ReplayView({
 
         if (destCardEl) {
           const cr = destCardEl.getBoundingClientRect();
+          const isRowFallback =
+            destCardEl.id === 'replay-bottom-hand-row' || destCardEl.id === 'opp-hand-row';
           if (cr.width > 0 && cr.height > 0) {
-            cardW = cr.width;
-            cardH = cr.height;
+            if (isRowFallback) {
+              cardH = cr.height;
+              cardW = cardH * (3.5 / 2.5);
+            } else {
+              cardW = cr.width;
+              cardH = cr.height;
+            }
           }
           toX = cr.left + cr.width / 2;
           toY = cr.top + cr.height / 2;
@@ -509,6 +519,8 @@ export function ReplayView({
             {
               id: flyId,
               side: ev.cardSide,
+              cardKey: ev.cardKey,
+              cost: ev.cost,
               fromX,
               fromY,
               dx: toX - fromX,
@@ -1087,9 +1099,13 @@ export function ReplayView({
     [displayBoard, openBoardZoom]
   );
 
-  const topHandCardUids = useMemo(
-    () => [...topSideSnap.hand].reverse().map((c) => c.uid),
+  const topHandCards = useMemo(
+    () => [...topSideSnap.hand].reverse(),
     [topSideSnap.hand]
+  );
+  const topHandCardUids = useMemo(
+    () => topHandCards.map((c) => c.uid),
+    [topHandCards]
   );
   const bottomHandCardsRef = useRef<HTMLDivElement | null>(null);
   const bottomFlipSkipKeys = useMemo(() => {
@@ -1108,10 +1124,21 @@ export function ReplayView({
     resetKey: handResetKey,
   });
 
+  const openHandCardZoom = useCallback(
+    (hand: ReplaySideSnapshot['hand'], ownerName: string, startIdx: number) => {
+      setIsPlaying(false);
+      forwardStepHoldRef.current = null;
+      clearReplayAnimations();
+      const seq = buildReplayHandInspectSequence(hand, resolvedCards, startIdx, ownerName);
+      if (seq.items.length > 0) {
+        setZoomSession({ items: seq.items, index: seq.startIndex });
+      }
+    },
+    [clearReplayAnimations, resolvedCards]
+  );
+
   const bottomHandCount = bottomSideSnap.hand.length;
   const bottomHandOverlaps = bottomHandCount >= 5;
-  const bottomOverlapPx =
-    bottomHandCount <= 4 ? 0 : Math.min(44, 14 + (bottomHandCount - 5) * 6.5);
 
   const roundLabel = step.round === 0 ? 'Mulligan' : `Round ${step.round}`;
   const matchupTitle = `${replay.pigPlayerName} vs. ${replay.birdPlayerName}`;
@@ -1179,6 +1206,7 @@ export function ReplayView({
           boostedStats={boostedStats}
           timerVisual={INACTIVE_TIMER}
           oppHandCardUids={topHandCardUids}
+          oppHandCards={topHandCards}
           hiddenOppDrawUids={hiddenOppDrawUids}
           handFlipDurationMs={handFlipDurMs}
           disableOppHandFlip={disableHandFlip}
@@ -1189,6 +1217,7 @@ export function ReplayView({
             clearReplayAnimations();
             setHandModalTarget('top');
           }}
+          onOppHandCardClick={(idx) => openHandCardZoom(topHandCards, topSideSnap.name, idx)}
           onSlotClick={handleSlotClick}
           onBaseClick={() => {}}
           onOpenPile={(owner, pile) => {
@@ -1206,29 +1235,19 @@ export function ReplayView({
           onBoardPointerDown={handleBoardPointerDown}
         />
 
-        {/* Compact Bottom Hand Row (visually identical to #opp-hand-row, tap to inspect) */}
+        {/* Face-up Bottom Hand Row (board-sized cards; tap a card to zoom or row backdrop for grid) */}
         <div
           id="replay-bottom-hand-row"
           data-testid="replay-bottom-hand-row"
-          className={`opp-hand-row replay-bottom-hand-row ${bottomHandOverlaps ? 'is-overlapping' : ''}`.trim()}
-          role="button"
-          tabIndex={0}
-          aria-label={`${bottomSideSnap.name}'s hand: ${bottomHandCount} ${bottomHandCount === 1 ? 'card' : 'cards'}. Tap to inspect.`}
+          className={`opp-hand-row replay-bottom-hand-row is-faceup-hand ${bottomHandOverlaps ? 'is-overlapping' : ''}`.trim()}
+          aria-label={`${bottomSideSnap.name}'s hand: ${bottomHandCount} ${bottomHandCount === 1 ? 'card' : 'cards'}`}
           title={`${bottomSideSnap.name} has ${bottomHandCount} ${bottomHandCount === 1 ? 'card' : 'cards'} in hand`}
+          style={{ ['--hand-count' as string]: String(Math.max(1, bottomHandCount)) } as CSSProperties}
           onClick={() => {
             setIsPlaying(false);
             forwardStepHoldRef.current = null;
             clearReplayAnimations();
             setHandModalTarget('bottom');
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setIsPlaying(false);
-              forwardStepHoldRef.current = null;
-              clearReplayAnimations();
-              setHandModalTarget('bottom');
-            }
           }}
         >
           {bottomHandCount > 0 ? (
@@ -1240,21 +1259,25 @@ export function ReplayView({
             >
               {bottomSideSnap.hand.map((c, idx) => {
                 const isHiddenDraw = hiddenBottomDrawUids.has(c.uid);
+                const card = resolvedCards[c.key];
+                if (!card) return null;
                 return (
-                  <div
+                  <button
                     key={c.uid}
+                    type="button"
                     id={`replay-bottom-hand-card-${c.uid}`}
                     data-flip-key={String(c.uid)}
                     data-bottom-card-idx={idx}
-                    className={`opp-hand-card ${isHiddenDraw ? 'drawing-hidden' : ''}`.trim()}
-                    style={
-                      idx > 0 && bottomOverlapPx > 0
-                        ? { marginLeft: `-${bottomOverlapPx}px`, zIndex: idx + 1 }
-                        : { zIndex: idx + 1 }
-                    }
+                    className={`opp-hand-card is-faceup ${isHiddenDraw ? 'drawing-hidden' : ''}`.trim()}
+                    aria-label={`Inspect ${bottomSideSnap.name}'s ${card.name} (cost ${c.cost})`}
+                    style={{ zIndex: bottomHandCount - idx }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openHandCardZoom(bottomSideSnap.hand, bottomSideSnap.name, idx);
+                    }}
                   >
-                    <CardBack side={perspectiveSide} />
-                  </div>
+                    <MiniCard card={card} cost={c.cost} />
+                  </button>
                 );
               })}
             </div>
@@ -1376,20 +1399,6 @@ export function ReplayView({
             <span className="replay-ctrl-label">Next round</span>
           </button>
         </nav>
-
-        <div
-          id="replay-step-caption"
-          className="replay-step-caption"
-          data-testid="replay-step-caption"
-          role="status"
-          aria-live="polite"
-          title={step.logLine.replace(/\n\s+/g, ' · ')}
-        >
-          <span className="replay-step-counter">
-            {stepIndex + 1}/{replay.steps.length}
-          </span>
-          <span className="replay-step-text">{step.logLine.replace(/\n\s+/g, ' · ')}</span>
-        </div>
       </div>
 
       {/* Tap-to-inspect Hand Modal */}
@@ -1515,30 +1524,38 @@ export function ReplayView({
         );
       })}
 
-      {/* Drawn card slide overlay */}
-      {drawFlies.map((d) => (
-        <div
-          key={d.id}
-          className="draw-fly-wrapper is-compact-hand"
-          data-testid="draw-fly-card"
-          style={{
-            left: d.fromX,
-            top: d.fromY,
-            width: d.width,
-            height: d.height,
-            ['--dx' as string]: `${d.dx}px`,
-            ['--dy' as string]: `${d.dy}px`,
-            ['--draw-start-scale' as string]: d.startScale.toFixed(3),
-            ['--draw-dur' as string]: `${d.durationMs}ms`,
-          }}
-        >
-          <div className="draw-flip-inner">
-            <div className="draw-face draw-face-back">
-              <CardBack side={d.side} />
+      {/* Drawn card slide & face-up reveal overlay */}
+      {drawFlies.map((d) => {
+        const card = d.cardKey ? resolvedCards[d.cardKey] : null;
+        return (
+          <div
+            key={d.id}
+            className="draw-fly-wrapper is-compact-hand"
+            data-testid="draw-fly-card"
+            style={{
+              left: d.fromX,
+              top: d.fromY,
+              width: d.width,
+              height: d.height,
+              ['--dx' as string]: `${d.dx}px`,
+              ['--dy' as string]: `${d.dy}px`,
+              ['--draw-start-scale' as string]: d.startScale.toFixed(3),
+              ['--draw-dur' as string]: `${d.durationMs}ms`,
+            }}
+          >
+            <div className={`draw-flip-inner ${card ? 'flip-reveal' : ''}`.trim()}>
+              <div className="draw-face draw-face-back">
+                <CardBack side={d.side} />
+              </div>
+              {card && (
+                <div className="draw-face draw-face-front">
+                  <MiniCard card={card} cost={d.cost} />
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       {/* Recalled card return-to-hand flight overlay (no SFX per spec) */}
       {recallFlies.map((rc) => {
@@ -1559,7 +1576,7 @@ export function ReplayView({
               ['--rc-dur' as string]: `${rc.durationMs}ms`,
             }}
           >
-            {rc.toMe ? <MiniCard card={card} /> : <CardBack side={rc.side} />}
+            <MiniCard card={card} />
           </div>
         );
       })}

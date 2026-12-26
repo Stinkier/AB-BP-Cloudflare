@@ -20,7 +20,7 @@ export interface CardDescCluster {
 }
 
 const DESC_TOKEN_RE =
-  /("Egg bomb")|(Atk\|Hp)\b|([+-]?\d+)\|([+-]?\d+)|([+-]?\d+)\s*(Atk|hp)\b|([+-]?\d+)\s*(eggs?|snouts?)\b|\b(Atk|hp)\b|\b(eggs?|snouts?)\b|\b(Piercing|Guard|Repel|Shielded|Bubble|Lifesteal|Ward(?:\s+\d+)?)\b|(Play:|Play(?=\s+and\s+(?:rally|finale|start of round|when destroyed)\b)|Scout:|Chain(?:[—–-]\s*\d+\s+cards?)?:|Chain(?=\s*[—–-]\s*\d+\s+cards?\b)|Boost:|Boost(?=\s+\d|\s*[—-])|Surge:|Surge(?=\s+\d))|(Quest:|Reward:)|(Auto-use:|Use:|Rally:?|Finale:?|Start of round:?|When destroyed:?|Before combat:)|(\bsummon(?:s|ed|ing)?\b|\bbonus attacks?\b|\bstun(?:ned|s)?\b|\brecall(?:ed|s)?\b|\bsiphon(?:s|ed|ing)?\b)/gi;
+  /("Egg bomb")|(Atk\|Hp)\b|([+-]?\d+)\|([+-]?\d+)|([+-]?\d+)\s*(Atk|hp)\b|([+-]?\d+)\s*(eggs?|snouts?)\b|\b(Atk|hp)\b|\b(eggs?|snouts?)\b|\b(Piercing|Guard|Repel|Shielded|Bubble|Lifesteal|Ward(?:\s+\d+(?!\s*(?:eggs?|snouts?)\b))?)\b|(Play:|Play(?=\s+and\s+(?:rally|finale|start of round|when destroyed)\b)|Scout:|Chain(?:[—–-]\s*\d+\s+cards?)?:|Chain(?=\s*[—–-]\s*\d+\s+cards?\b)|Boost:|Boost(?=\s+\d|\s*[—-])|Surge:|Surge(?=\s+\d))|(Quest:|Reward:)|(Auto-use:|Use:|Rally:?|Finale:?|Start of round:?|When destroyed:?|Before combat:)|(\bsummon(?:s|ed|ing)?\b|\bbonus attacks?\b|\bstun(?:ned|s)?\b|\brecall(?:ed|s)?\b|\bsiphon(?:s|ed|ing)?\b)/gi;
 
 /**
  * Splits card description text into structured tokens for rich rendering:

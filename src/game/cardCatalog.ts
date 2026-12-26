@@ -2997,7 +2997,7 @@ export const CARD_CATALOG: Record<string, CatalogEntry> = {
     "cost": 4,
     "rarity": "L",
     "emoji": "🌍",
-    "text": "Play: look at the top 4 cards of your deck, keep 1, then shuffle your deck.",
+    "text": "Play: look at the top 4 cards of your deck, put 1 in your hand, then shuffle your deck.",
     "atk": 4,
     "hp": 3
   },
@@ -5416,7 +5416,7 @@ export const CARD_CATALOG: Record<string, CatalogEntry> = {
     "rarity": "R",
     "emoji": "🏴‍☠️🧔",
     "text": "Play: draw the bottom card of your deck.",
-    "atk": 3,
+    "atk": 2,
     "hp": 2
   },
   "catapult": {

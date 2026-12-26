@@ -1596,6 +1596,7 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
             extraClass={`${enterClass} ${lungeClass}`.trim()}
             bounceAtk={!!boostedStats[slotKey]?.atk}
             bounceHp={!!boostedStats[slotKey]?.hp}
+            onBoard
           />
         ) : (
           <span className="slot-silhouette" aria-hidden="true">

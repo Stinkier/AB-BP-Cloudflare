@@ -1,4 +1,7 @@
-import { CARDS, TOKEN_SPECS, type Side } from './cards';
+import { TOKEN_SPECS, type CardDef, type Side } from './cards';
+import { getActiveCatalog } from '../data/v4PreviewOverrides';
+
+const activeCards = (ctx?: { isV4Preview?: boolean } | null): Record<string, CardDef> => getActiveCatalog(Boolean(ctx?.isV4Preview));
 import { other, RULES, type ActionInput, type HandCardView, type PendingOption, type PlayerView } from './engine';
 import { resolveBotDeckProfile, type BotDeckProfile } from './botDecks';
 import {
@@ -83,7 +86,7 @@ const DRAW_TRICKS = new Set(['hatchery', 'wooden_loot_crate', 'flock_power', 'tr
 
 /** Value of keeping a card in hand for future rounds (prevents wasting tricks/finishers). */
 function cardHandKeepValue(key: string, st: SimState, profile?: BotDeckProfile): number {
-  const d = CARDS[key];
+  const d = activeCards(st)[key];
   if (!d) return 2.8;
   const handSize = st.myHand.length;
   const myUnits = simUnitsOf(st, st.me).length;
@@ -224,7 +227,7 @@ function cardHandKeepValue(key: string, st: SimState, profile?: BotDeckProfile):
 
 /** Separate curve-aware value used ONLY when choosing which card to discard (e.g., Wooden loot crate). */
 function discardKeepValue(key: string, baseSt: SimState, dupIdx: number, profile?: BotDeckProfile): number {
-  const d = CARDS[key];
+  const d = activeCards(baseSt)[key];
   if (!d) return 1.0;
   const cost = simCostOf(baseSt, key);
   let val = 3.5;
@@ -260,6 +263,7 @@ function discardKeepValue(key: string, baseSt: SimState, dupIdx: number, profile
 
 /** Score a card's usefulness in the opening hand during Mulligan. Positive = keep, negative = swap. */
 function mulliganKeepScore(
+  v: PlayerView,
   card: HandCardView,
   hand: HandCardView[],
   side: Side,
@@ -267,14 +271,14 @@ function mulliganKeepScore(
   profile?: BotDeckProfile
 ): number {
   const key = card.key;
-  const d = CARDS[key];
+  const d = activeCards(v)[key];
   if (!d) return -5;
 
   const cost = d.cost;
   const dupCountBefore = hand.filter((h) => h.key === key && h.uid < card.uid).length;
-  const oneDropUnits = hand.filter((h) => CARDS[h.key]?.type === 'unit' && CARDS[h.key]?.cost <= 1).length;
-  const earlyUnits = hand.filter((h) => CARDS[h.key]?.type === 'unit' && CARDS[h.key]?.cost <= 2).length;
-  const threeDropsBefore = hand.filter((h) => CARDS[h.key]?.cost === 3 && h.uid < card.uid).length;
+  const oneDropUnits = hand.filter((h) => activeCards(v)[h.key]?.type === 'unit' && activeCards(v)[h.key]?.cost <= 1).length;
+  const earlyUnits = hand.filter((h) => activeCards(v)[h.key]?.type === 'unit' && activeCards(v)[h.key]?.cost <= 2).length;
+  const threeDropsBefore = hand.filter((h) => activeCards(v)[h.key]?.cost === 3 && h.uid < card.uid).length;
 
   const profKeep = profile?.mulliganKeep[key] ?? 0;
   const profToss = profile?.mulliganToss[key] ?? 0;
@@ -326,7 +330,7 @@ function mulliganKeepScore(
       // Normally mulliganed, but worth keeping (1 copy) if the rest of the hand is cheap enough to dump quickly
       if (dupCountBefore === 0) {
         const otherCards = hand.filter((h) => h.uid !== card.uid);
-        const otherCosts = otherCards.map((h) => CARDS[h.key]?.cost ?? 9);
+        const otherCosts = otherCards.map((h) => activeCards(v)[h.key]?.cost ?? 9);
         const otherMax = otherCosts.length ? Math.max(...otherCosts) : 0;
         const otherSum = otherCosts.reduce((a, b) => a + b, 0);
         if (otherCards.length > 0 && otherMax <= 2 && otherSum <= 5) {
@@ -393,9 +397,9 @@ function chooseMulliganAction(v: PlayerView, profile?: BotDeckProfile): ActionIn
   let worstScore = 0; // only swap cards scoring below 0
 
   for (const h of v.me.hand) {
-    const baseScore = mulliganKeepScore(h, v.me.hand, v.side, goingFirst, profile);
+    const baseScore = mulliganKeepScore(v, h, v.me.hand, v.side, goingFirst, profile);
     let score = baseScore;
-    if (profile && CARDS[h.key]?.cost < 4) {
+    if (profile && activeCards(v)[h.key]?.cost < 4) {
       const dupBefore = v.me.hand.filter((c) => c.key === h.key && c.uid < h.uid).length;
       if (dupBefore === 0 && profile.mulliganKeep[h.key] && baseScore > -8 && baseScore < 9) {
         score += profile.mulliganKeep[h.key] * 0.5;
@@ -443,7 +447,7 @@ function evaluateUnit(st: SimState, side: Side, lane: number, u: SimUnit): numbe
 
   const shielded = simIsShielded(st, side, u);
   const piercing = simIsPiercing(st, side, lane, u);
-  const d = CARDS[u.key];
+  const d = activeCards(st)[u.key];
 
   // Core presence + stats
   let val = 1.05 + effAtk * 1.55 + Math.min(effHp, 7) * 1.15 + Math.max(0, effHp - 7) * 0.45;
@@ -594,7 +598,7 @@ function evaluateSigil(st: SimState, side: Side, s: SimSigil): number {
     case 'the_cellar_of_dynamite':
       return 1.5;
     default: {
-      const sd = CARDS[s.key];
+      const sd = activeCards(st)[s.key];
       if (!sd) return cd * 1.2;
       const turns = Math.min(cd, Math.max(1, 8 - st.round));
       let perTurn = 0.85;
@@ -687,8 +691,8 @@ export function evaluateState(post: SimState, preCombat: SimState, profile?: Bot
       if (opOngoing >= 2.2) {
         score -= opOngoing * 0.24 + (!myU && opEffAtk === 0 ? 0.65 : 0);
       }
-      if (!myU || simIsPiercing(post, opp, l, opU) || CARDS[opU.key]?.excess) {
-        if (!CARDS[opU.key]?.cantDamageBase) {
+      if (!myU || simIsPiercing(post, opp, l, opU) || activeCards(post)[opU.key]?.excess) {
+        if (!activeCards(post)[opU.key]?.cantDamageBase) {
           oppMaxOpenAtk = Math.max(oppMaxOpenAtk, opEffAtk);
         }
       }
@@ -764,7 +768,7 @@ export function evaluateState(post: SimState, preCombat: SimState, profile?: Bot
         const u = preCombat.lanes[me][l - 1];
         const e = preCombat.lanes[opp][l - 1];
         if (!u || e) continue;
-        if (CARDS[u.key]?.guard) hasOpenGuard = true;
+        if (activeCards(post)[u.key]?.guard) hasOpenGuard = true;
         else otherOpenAtk += simEffAtk(preCombat, me, u);
       }
       if (hasOpenGuard && otherOpenAtk >= 2) {
@@ -833,7 +837,7 @@ function generateCandidateActions(st: SimState): SimAction[] {
   const isDepth0 = st.cardsPlayedFromHand === 0;
   for (const c of st.myHand) {
     if (seenKeys.has(c.key)) continue;
-    const d = CARDS[c.key];
+    const d = activeCards(st)[c.key];
     if (!d) continue;
     if (isDepth0 && !c.ok) continue;
     const cost = simCostOf(st, c.key);
@@ -842,12 +846,13 @@ function generateCandidateActions(st: SimState): SimAction[] {
     if (d.playCostDiscard && st.handCount[side] - 1 < d.playCostDiscard) continue;
     if (d.playCostOwnDmg && !st.lanes[side].some(Boolean)) continue;
     if (d.playCostDestroyOwn && simUnitsOf(st, side).length < d.playCostDestroyOwn) continue;
+    if (d.playCostCopyOwn && !simUnitsOf(st, side).some(({ u }) => u.key !== c.key)) continue;
 
     if (d.type === 'unit') {
-      const hasPlayCost = !!(d.playCostDiscard || d.playCostOwnDmg || d.playCostDestroyOwn);
+      const hasPlayCost = !!(d.playCostDiscard || d.playCostOwnDmg || d.playCostDestroyOwn || d.playCostCopyOwn);
       const allowUnitInReact =
         (isDepth0 && c.ok && (!!c.lanes?.length || !!c.castAnywhere)) ||
-        simUnitsOf(st, side).some(({ u }) => !!CARDS[u.key]?.allowReactUnitPassive);
+        simUnitsOf(st, side).some(({ u }) => !!activeCards(st)[u.key]?.allowReactUnitPassive);
       if (st.phase === 'react' && !allowUnitInReact) continue;
       const lanes = isDepth0 && c.lanes ? c.lanes : simLegalLanes(st, side, c.key);
       if (hasPlayCost) {
@@ -994,11 +999,11 @@ function stateSignature(st: SimState): string {
   return `${st.hp.B}|${st.hp.P}|${st.eggs[st.me]}|${b}|${p}|${sb}|${sp}|${st.myHand.length}|${st.extraDraws[st.me]}`;
 }
 
-function tieBreaker(actions: SimAction[], phase: PlayerView['phase'], oppPassed: boolean): number {
+function tieBreaker(actions: SimAction[], phase: PlayerView['phase'], oppPassed: boolean, isV4Preview = false): number {
   if (!actions.length) return 0;
   // When opponent hasn't passed in Play phase, slightly prefer sequencing proactive units before independent tricks
   if (phase === 'play' && !oppPassed) {
-    const firstDef = CARDS[actions[0].key];
+    const firstDef = activeCards({ isV4Preview })[actions[0].key];
     if (firstDef?.type === 'unit') return 0.04;
   }
   return 0;
@@ -1021,7 +1026,7 @@ function applyActionSmart(nodeState: SimState, act: SimAction, exactSubChoice: b
     return simApplyUseSigil(nextSt, act.slot) ? nextSt : null;
   }
   if (exactSubChoice) {
-    const pt = CARDS[act.key]?.play?.t;
+    const pt = activeCards(nodeState)[act.key]?.play?.t;
     if (pt === 'desert') {
       const oppUnits = simUnitsOf(nodeState, nodeState.opp);
       if (oppUnits.length > 1) {
@@ -1041,7 +1046,7 @@ function applyActionSmart(nodeState: SimState, act: SimAction, exactSubChoice: b
     } else if (pt === 'token') {
       // Determine open lanes AFTER placing the unit itself (if it's a unit like Boulder Bros)
       const temp = cloneSim(nodeState);
-      if (CARDS[act.key]?.type === 'unit' && act.lane) {
+      if (activeCards(nodeState)[act.key]?.type === 'unit' && act.lane) {
         temp.lanes[temp.me][act.lane - 1] = {
           uid: 0,
           key: act.key,
@@ -1123,7 +1128,7 @@ function searchBestPlan(baseSt: SimState, maxDepth = 4, profile?: BotDeckProfile
         const immediateWin = nextSt.winner === nextSt.me;
         const score = immediateWin
           ? WIN_SCORE + 5000 + nextSt.baseDmgDealt[nextSt.me] * 3 - nextActions.length * 25 + nextSt.hp[nextSt.me] * 5
-          : evalWithCombat(nextSt, 1, profile) + tieBreaker(nextActions, baseSt.phase, baseSt.passed[baseSt.opp]);
+          : evalWithCombat(nextSt, 1, profile) + tieBreaker(nextActions, baseSt.phase, baseSt.passed[baseSt.opp], Boolean(baseSt.isV4Preview));
 
         if (score > best.score + 1e-6) {
           best = {
@@ -1230,7 +1235,7 @@ function shouldPassToHoldReact(v: PlayerView, plan: PlanResult, baseSt: SimState
   if (plan.actions[0].type === 'useSigil') return false;
 
   // If ANY action in our planned sequence is a Unit, we MUST play in Play phase (units can't be played in React)
-  if (plan.actions.some((a) => a.type === 'play' && CARDS[a.key]?.type === 'unit')) return false;
+  if (plan.actions.some((a) => a.type === 'play' && activeCards(v)[a.key]?.type === 'unit')) return false;
 
   // Exception 1: Draw tricks when we'll have eggs left over to potentially play a drawn unit!
   const firstKey = plan.actions[0].key;
@@ -1251,7 +1256,7 @@ function shouldPassToHoldReact(v: PlayerView, plan: PlanResult, baseSt: SimState
       const targetLane = +parts[2];
       const u = baseSt.lanes[targetSide]?.[targetLane - 1];
       if (u && targetSide === opp) {
-        const ud = CARDS[u.key];
+        const ud = activeCards(v)[u.key];
         if (
           ud?.onPlayCard ||
           ud?.onPlayCardFromHand ||
@@ -1353,10 +1358,30 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
   if (!v.pending || !v.pending.mine) return null;
   const opts = v.pending.options;
   if (!opts.length) return null;
-  // Night vision goggles: put highest-cost / least immediately threatening opponent card on top
-  if (v.pending.ui?.kind === 'deckReorder' && v.pending.ui.cards && v.pending.ui.cards.length >= 2) {
-    const sorted = [...v.pending.ui.cards].sort((a, b) => (CARDS[b.key]?.cost ?? 0) - (CARDS[a.key]?.cost ?? 0));
-    return { type: 'choose', key: `reorder:${sorted.map((c) => c.uid).join(',')}` };
+  // Night vision goggles: reorder opponent's top deck (V4 also allows placing dangerous cards on bottom)
+  const reorderCards = v.pending.ui?.kind === 'deckReorder' ? v.pending.ui.cards : undefined;
+  if (reorderCards && reorderCards.length >= 1) {
+    const cards = activeCards(v);
+    if (v.pending.ui?.allowBottom) {
+      const oppResources = v.opp.eggs + 1;
+      const topCards: typeof reorderCards = [];
+      const botCards: typeof reorderCards = [];
+      for (const c of reorderCards) {
+        const def = cards[c.key];
+        const cost = def?.cost ?? 0;
+        // Put affordable/impactful opponent cards on the bottom, keep awkward/expensive ones on top
+        const threatening = cost <= oppResources + 1 && (cost >= 2 || def?.type === 'trick' || (def?.atk ?? 0) >= 2);
+        if (threatening) botCards.push(c);
+        else topCards.push(c);
+      }
+      topCards.sort((a, b) => (cards[b.key]?.cost ?? 0) - (cards[a.key]?.cost ?? 0));
+      botCards.sort((a, b) => (cards[a.key]?.cost ?? 0) - (cards[b.key]?.cost ?? 0));
+      return { type: 'choose', key: `reorderTB:${topCards.map((c) => c.uid).join(',')}|${botCards.map((c) => c.uid).join(',')}` };
+    }
+    if (reorderCards.length >= 2) {
+      const sorted = [...reorderCards].sort((a, b) => (cards[b.key]?.cost ?? 0) - (cards[a.key]?.cost ?? 0));
+      return { type: 'choose', key: `reorder:${sorted.map((c) => c.uid).join(',')}` };
+    }
   }
   if (opts.length === 1) return { type: 'choose', key: opts[0].key };
 
@@ -1372,7 +1397,7 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
     const boostYes = choiceOpts.find((o) => o.key === 'boost:yes');
     const boostNo = choiceOpts.find((o) => o.key === 'boost:no');
     if (boostYes && boostNo) {
-      const srcCard = v.pending.ui?.sourceCardKey ? CARDS[v.pending.ui.sourceCardKey] : null;
+      const srcCard = v.pending.ui?.sourceCardKey ? activeCards(v)[v.pending.ui.sourceCardKey] : null;
       const boostSpec = srcCard?.boost;
       if (boostSpec) {
         const gainVal = simTaskValue(boostSpec.task, baseSt, baseSt.me);
@@ -1402,11 +1427,14 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
     }
     // Legacy mixed Thunderbird prompt: discard card OR stop
     const cardOpts = opts.filter((o) => o.kind === 'card');
+    const boardOpts = opts.filter((o) => o.kind === 'unit' || o.kind === 'base');
     if (stopOpt && cardOpts.length > 0) {
       if (baseSt.hp[baseSt.opp] > 3 && baseSt.myHand.length <= 2) {
         return { type: 'choose', key: stopOpt.key };
       }
       // Fall through to card discard selection if we have spare cards
+    } else if (stopOpt && boardOpts.length > 0 && choiceOpts.length === 1) {
+      // Optional 2nd board target (e.g. V4 Revitalization): fall through so opt:done competes against board targets
     } else {
       // King smack XXL OR Jumbled Hatchlings: x:N
       if (choiceOpts.every((o) => o.key.startsWith('x:'))) {
@@ -1458,7 +1486,7 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
       const plusOpt = choiceOpts.find((o) => o.key === 'd:+1');
       const minusOpt = choiceOpts.find((o) => o.key === 'd:-1');
       if (plusOpt && minusOpt) {
-        const mySigilNames = v.me.sigils.filter(Boolean).map((s) => (CARDS[s!.key]?.name || '').toLowerCase());
+        const mySigilNames = v.me.sigils.filter(Boolean).map((s) => (activeCards(v)[s!.key]?.name || '').toLowerCase());
         const isMine = mySigilNames.some((n) => n && promptLower.includes(n));
         return { type: 'choose', key: isMine ? plusOpt.key : minusOpt.key };
       }
@@ -1474,8 +1502,8 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
       for (const o of choiceOpts) {
         const lbl = (o.label || '').toLowerCase();
         let sc = 0;
-        if (o.cardKey && CARDS[o.cardKey]) {
-          sc = cardHandKeepValue(o.cardKey, baseSt) + (CARDS[o.cardKey].cost || 0) * 0.6;
+        if (o.cardKey && activeCards(v)[o.cardKey]) {
+          sc = cardHandKeepValue(o.cardKey, baseSt) + (activeCards(v)[o.cardKey].cost || 0) * 0.6;
         } else {
           if (lbl.includes('damage') || lbl.includes('destroy')) sc += simUnitsOf(baseSt, baseSt.opp).length > 0 ? 6 : 2;
           if (lbl.includes('draw')) sc += baseSt.myHand.length <= 5 ? 5.5 : 1.5;
@@ -1555,7 +1583,7 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
     let bestPickVal = -1e9;
     for (const opt of opts) {
       const k = opt.cardKey || baseSt.myHand.find((c) => c.uid === opt.uid)?.key || '';
-      const d = CARDS[k];
+      const d = activeCards(v)[k];
       let val = k ? cardHandKeepValue(k, baseSt) : 1;
       if (d) {
         if (promptLower.includes('summon') || promptLower.includes('revive')) {
@@ -1580,10 +1608,10 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
     const srcPrefix = colonIdx > 0 ? prompt.slice(0, colonIdx).trim().toLowerCase() : '';
     const namedUnitKey =
       srcPrefix && promptLower.includes('choose a lane')
-        ? Object.keys(CARDS).find((k) => CARDS[k].type === 'unit' && CARDS[k].name.toLowerCase() === srcPrefix)
+        ? Object.keys(activeCards(v)).find((k) => activeCards(v)[k].type === 'unit' && activeCards(v)[k].name.toLowerCase() === srcPrefix)
         : undefined;
     const tokenKey = namedUnitKey || inferTokenKeyFromContext(v);
-    const d = CARDS[tokenKey] || CARDS[TOKEN_SPECS.bird_1_1];
+    const d = activeCards(v)[tokenKey] || activeCards(v)[TOKEN_SPECS.bird_1_1];
     let bestOpt = opts[0];
     let bestScore = -1e9;
 
@@ -1768,7 +1796,7 @@ function toValidatedPlayAction(v: PlayerView, act: SimAction): ActionInput | nul
   }
   const h = v.me.hand.find((c) => c.uid === act.uid && c.ok);
   if (!h) return null;
-  const d = CARDS[h.key];
+  const d = activeCards(v)[h.key];
   if (!d) return null;
 
   if (d.type === 'unit') {
