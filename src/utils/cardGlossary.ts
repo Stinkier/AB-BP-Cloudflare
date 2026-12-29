@@ -1,11 +1,12 @@
 import type { PublicCard, Side, SigilType, TraitKind } from '../game/cards';
 import type { ActiveEffect, PlayerView, UnitView } from '../game/engine';
-import { tokenizeCardDesc } from './cardText';
+import { isWardOneValue, tokenizeCardDesc } from './cardText';
 
 export interface GlossaryItem {
   id: string;
   kind: 'trait' | 'play' | 'trigger' | 'action' | 'quest';
   trait?: TraitKind;
+  wardBadge?: '1' | 'special';
   label: string;
   description: string;
 }
@@ -51,7 +52,7 @@ function traitLabel(trait: TraitKind): string {
   return 'Ward';
 }
 
-function traitDescription(trait: TraitKind, side: Side): string {
+function traitDescription(trait: TraitKind, side: Side, isWardOne = false): string {
   const oppUnitLower = side === 'B' ? 'pig' : 'bird';
   const oppPluralCap = side === 'B' ? 'Pigs' : 'Birds';
   const ownBase = side === 'B' ? 'Nest' : 'Castle';
@@ -66,11 +67,13 @@ function traitDescription(trait: TraitKind, side: Side): string {
     case 'repel':
       return `On the round this is played, enemy ${oppPluralCap} cannot enter this lane unless no other lanes are available.`;
     case 'bubble':
-      return 'negates the first instance of damage (1 or more) this would take, then removes Bubble.';
+      return 'The next time this would take damage, ignore it and remove Bubble.';
     case 'lifesteal':
-      return `whenever this deals damage, give your ${ownBase} Hp equal to the actual damage dealt, up to your starting Hp.`;
+      return `When this deals damage, give your ${ownBase} that much Hp (up to its starting Hp).`;
     case 'ward':
-      return "opponents must pay the listed Ward cost whenever their Trick or Purple on-play ability targets this.";
+      return isWardOne
+        ? 'Your opponent must pay 1 extra egg/snout to target this with Tricks or Purple on-play abilities.'
+        : 'Your opponent must pay the listed cost to target this with Tricks or Purple on-play abilities.';
   }
 }
 
@@ -95,25 +98,33 @@ export function getCardGlossaryItems(
 
   // 1. Active traits on the card first (in display order), then any traits referenced in text
   const cardTraits = opts.traits ?? card.traits ?? [];
+  const hasExplicitWardOne =
+    cardTraits.includes('ward') &&
+    ((card.ward?.kind === 'resource' && card.ward.amount === 1) ||
+      (card.wardText != null && card.wardText.trim() !== '' && isWardOneValue(card.wardText)));
   for (const t of cardTraits) {
     if (TRAIT_ORDER.includes(t)) {
+      const isWardOne = t === 'ward' && hasExplicitWardOne;
       add({
         id: `trait:${t}`,
         kind: 'trait',
         trait: t,
-        label: traitLabel(t),
-        description: traitDescription(t, card.side),
+        wardBadge: t === 'ward' ? (isWardOne ? '1' : 'special') : undefined,
+        label: isWardOne ? 'Ward 1' : traitLabel(t),
+        description: traitDescription(t, card.side, isWardOne),
       });
     }
   }
   for (const tok of tokens) {
     if (tok.kind === 'trait') {
+      const isWardOne = tok.trait === 'ward' && hasExplicitWardOne;
       add({
         id: `trait:${tok.trait}`,
         kind: 'trait',
         trait: tok.trait,
-        label: traitLabel(tok.trait),
-        description: traitDescription(tok.trait, card.side),
+        wardBadge: tok.trait === 'ward' ? (isWardOne ? '1' : 'special') : undefined,
+        label: isWardOne ? 'Ward 1' : traitLabel(tok.trait),
+        description: traitDescription(tok.trait, card.side, isWardOne),
       });
     }
   }
@@ -139,11 +150,12 @@ export function getCardGlossaryItems(
     });
   }
   if (lowerPlays.has('surge:') || lowerPlays.has('surge') || /\bsurge(?:\s+\d|:)/i.test(text)) {
+    const resourceWord = card.side === 'B' ? 'eggs' : 'snouts';
     add({
       id: 'kw:surge',
       kind: 'play',
       label: 'Surge',
-      description: 'triggers once on play if your total resources available reached the listed amount at any point this round.',
+      description: `triggers once on play if your total ${resourceWord} available reached the listed amount at any point this round.`,
     });
   }
   if (lowerPlays.has('scout:') || /\bscout:/i.test(text)) {

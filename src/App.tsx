@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { formatWardBadge, type PublicCard, type Side } from './game/cards';
-import { other, type GameEvent, type PlayerView, type UnitView } from './game/engine';
+import { isHandCondPlayActive, other, type GameEvent, type PlayerView, type UnitView } from './game/engine';
 import {
   musicEngine,
   playBaseCheerSound,
@@ -23,8 +23,10 @@ import {
   playUiError,
   playUiScreenIn,
   playUiScreenOut,
+  playUiTabSelect,
   playUnitDestroyedSound,
   playUnitPopSound,
+  preloadCoinFlipAudio,
 } from './utils/audio';
 import { isLowHpState } from './utils/audioManifest';
 import { computeUnitStatChanges, type StatBounceMap } from './utils/statChanges';
@@ -38,7 +40,7 @@ import {
 } from './utils/cardGlossary';
 import { CardBack, FormattedDesc, FullCard, MiniCard } from './components/CardVisuals';
 import { CardDesignerPage } from './components/CardDesignerPage';
-import { CoinFlipOverlay } from './components/CoinFlipOverlay';
+import { COIN_BIRDS_IMG_SRC, COIN_PIGS_IMG_SRC, CoinFlipOverlay } from './components/CoinFlipOverlay';
 import { CollectionPage } from './components/CollectionPage';
 import { DraftView } from './components/DraftView';
 import { HpTrackerPage } from './components/HpTrackerPage';
@@ -51,16 +53,18 @@ import {
   type RejoinInfo,
   type SideChoice,
 } from './components/MainMenu';
-import { MulliganView } from './components/MulliganView';
+import { MulliganView, type MulliganOpeningPhase } from './components/MulliganView';
 import { BoardView, type DisplayBoardState, type QuestFlashState, type TimerVisual } from './components/BoardView';
 import { AudioSettingsModal, MatchMenuModal, useAnimSpeed } from './components/AudioControlsModal';
 import { EndModal, PileInfoModal, WaitScreen, ZoomModal, type DiscardPickMode } from './components/Modals';
+import { SpriteActionButton } from './components/SpriteActionButton';
 import {
   AnchoredBoardPopup,
   AnchoredTrickOverlay,
   DeckPeekReorderOverlay,
   FocusedCardPopup,
   SplitCardChoiceOverlay,
+  WardDiscardOverlay,
   type AnchoredTrickVisual,
 } from './components/CardChoiceOverlays';
 import { TutorialView } from './components/TutorialView';
@@ -198,6 +202,7 @@ const PLAYABLE_EVENT_KINDS = new Set<GameEvent['k']>([
   'roundStart',
   'questProgress',
   'bubblePop',
+  'wardPaid',
   'handCost',
 ]);
 
@@ -538,6 +543,8 @@ export default function App() {
   const [roundPopup, setRoundPopup] = useState<number | null>(null);
   const roundPopupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coinOverlay, setCoinOverlay] = useState<{ gameId: string; first: Side } | null>(null);
+  const [openingPhase, setOpeningPhase] = useState<MulliganOpeningPhase>('done');
+  const openingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [revealedDraw, setRevealedDraw] = useState<RevealedDrawOverlay | null>(null);
   const revealedDrawTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -551,6 +558,13 @@ export default function App() {
   const [questFlashes, setQuestFlashes] = useState<Record<string, QuestFlashState>>({});
   const questFlashTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const questFlashSeqRef = useRef(0);
+  const [wardFlashes, setWardFlashes] = useState<Record<string, number>>({});
+  const wardFlashSeqRef = useRef(0);
+  const [lethalWardConfirm, setLethalWardConfirm] = useState<{
+    amount: number;
+    label: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [bouncedSigils, setBouncedSigils] = useState<Record<string, number>>({});
   const sigilBounceTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const sigilBounceSeqRef = useRef(0);
@@ -939,6 +953,11 @@ export default function App() {
       setPileModal(null);
       setMatchMenuOpen(false);
       setLoadReplayOpen(false);
+      if (openingTimerRef.current) {
+        clearTimeout(openingTimerRef.current);
+        openingTimerRef.current = null;
+      }
+      setOpeningPhase('done');
       setCoinOverlay(null);
       setRevealedDraw(null);
       if (revealedDrawTimerRef.current) {
@@ -1285,7 +1304,10 @@ export default function App() {
     [spMs]
   );
 
-  const handleCoinDone = useCallback(() => setCoinOverlay(null), []);
+  const handleCoinDone = useCallback(() => {
+    setCoinOverlay(null);
+    setOpeningPhase('done');
+  }, []);
 
   const triggerStatBounce = useCallback((bounces: StatBounceMap) => {
     if (Object.keys(bounces).length === 0) return;
@@ -1347,10 +1369,40 @@ export default function App() {
         }
       }
 
-      // Trigger beginning-of-game coin flip once per fresh gameId during mulligan
+      // Trigger beginning-of-game opening sequence once per fresh gameId during mulligan:
+      // Phase 1 (Hearthstone 4-card deal) runs first, then Phases 2–5 (CoinFlipOverlay).
       if (nextV && nextV.phase === 'mulligan' && coinShownForGameRef.current !== nextV.gameId) {
         coinShownForGameRef.current = nextV.gameId;
-        setCoinOverlay({ gameId: nextV.gameId, first: nextV.first });
+        preloadCoinFlipAudio();
+        if (typeof Image !== 'undefined') {
+          const b = new Image();
+          b.src = COIN_BIRDS_IMG_SRC;
+          const p = new Image();
+          p.src = COIN_PIGS_IMG_SRC;
+        }
+        if (openingTimerRef.current) {
+          clearTimeout(openingTimerRef.current);
+          openingTimerRef.current = null;
+        }
+        setCoinOverlay(null);
+        setOpeningPhase('dealing');
+        const targetGameId = nextV.gameId;
+        const targetFirst = nextV.first;
+        // 4 cards: index 3 starts at 450ms and flies 500ms -> 950ms + 150ms beat = 1100ms scaled
+        const dealTotalMs = spMs(950) + spMs(150);
+        openingTimerRef.current = setTimeout(() => {
+          openingTimerRef.current = null;
+          if (viewRef.current?.gameId !== targetGameId || viewRef.current?.phase !== 'mulligan') {
+            setOpeningPhase('done');
+            return;
+          }
+          setOpeningPhase('coin');
+          setCoinOverlay({ gameId: targetGameId, first: targetFirst });
+        }, dealTotalMs);
+      } else if (nextV && nextV.phase !== 'mulligan' && openingTimerRef.current) {
+        clearTimeout(openingTimerRef.current);
+        openingTimerRef.current = null;
+        setOpeningPhase('done');
       }
 
       // Notifications on state deltas (suppress audio/overlay bursts when backgrounded in Replay)
@@ -2559,6 +2611,24 @@ export default function App() {
             const sfxDur = playBubbleBreakSound(Math.max(1, batch.length));
             syncBoard();
             await waitPauseAware(Math.max(160, sfxDur));
+          } else if (e.k === 'wardPaid') {
+            i++;
+            if (e.side && e.lane) {
+              const o = toOwner(e.side);
+              const flashKey = `${o}:${e.lane}`;
+              const seq = ++wardFlashSeqRef.current;
+              setWardFlashes((prev) => ({ ...prev, [flashKey]: seq }));
+              setTimeout(() => {
+                setWardFlashes((prev) => {
+                  if (prev[flashKey] !== seq) return prev;
+                  const next = { ...prev };
+                  delete next[flashKey];
+                  return next;
+                });
+              }, 540);
+            }
+            playStatBoostSound();
+            await waitPauseAware(180);
           } else if (e.k === 'baseHeal') {
             const batch: GameEvent[] = [];
             while (i < evs.length && (evs[i].k === 'baseHeal' || evs[i].k === 'handCost')) {
@@ -2820,6 +2890,12 @@ export default function App() {
       lastAutoPickToastRef.current = null;
       retryRef.current = 0;
       coinShownForGameRef.current = null;
+      if (openingTimerRef.current) {
+        clearTimeout(openingTimerRef.current);
+        openingTimerRef.current = null;
+      }
+      setOpeningPhase('done');
+      setCoinOverlay(null);
       stateQueueRef.current.length = 0;
 
       // Persist abbp_room and update URL only after the server confirms admission in 'hello'
@@ -3644,8 +3720,23 @@ export default function App() {
     if (!view || !side || animating) return;
     const realSide = owner === 'me' ? side : other(side);
     if (pendingMine) {
-      if (pendingHas(`u:${realSide}:${lane}`)) {
-        dispatchChoice(`u:${realSide}:${lane}`);
+      const targetKey = `u:${realSide}:${lane}`;
+      const matchOpt = pendingMine.options.find((o) => o.key === targetKey);
+      if (matchOpt) {
+        if (matchOpt.wardLethal && matchOpt.wardSpec?.kind === 'baseDmg') {
+          const baseName = side === 'B' ? 'Nest' : 'Castle';
+          setLethalWardConfirm({
+            amount: matchOpt.wardSpec.amount,
+            label: `This Ward cost deals -${matchOpt.wardSpec.amount} Hp to your ${baseName} and may reduce it to 0 Hp.`,
+            onConfirm: () => dispatchChoice(targetKey),
+          });
+          return;
+        }
+        dispatchChoice(targetKey);
+        return;
+      }
+      if (pendingMine.ui?.disabledWardTargets?.some((dw) => dw.key === targetKey)) {
+        playUiError();
         return;
       }
       const laneOpt = pendingMine.options.find(
@@ -3669,7 +3760,25 @@ export default function App() {
         return;
       }
       const targetKey = `u:${realSide}:${lane}`;
+      if (h.disabledWardTargets?.[targetKey]) {
+        playUiError();
+        return;
+      }
       if (h.targets && h.targets.includes(targetKey)) {
+        const wMeta = h.targetWardMeta?.[targetKey];
+        if (wMeta?.lethal && wMeta.spec.kind === 'baseDmg') {
+          const baseName = side === 'B' ? 'Nest' : 'Castle';
+          const uidToPlay = h.uid;
+          setLethalWardConfirm({
+            amount: wMeta.spec.amount,
+            label: `This Ward cost deals -${wMeta.spec.amount} Hp to your ${baseName} and may reduce it to 0 Hp.`,
+            onConfirm: () => {
+              sendMsg({ type: 'play', uid: uidToPlay, target: targetKey });
+              setSelectedUid(null);
+            },
+          });
+          return;
+        }
         sendMsg({ type: 'play', uid: h.uid, target: targetKey });
         setSelectedUid(null);
         return;
@@ -4189,6 +4298,8 @@ export default function App() {
             cards={cards}
             side={side}
             secsLeft={mullSecsLeft}
+            openingPhase={openingPhase}
+            speed={vsBot ? animSpeed : 1}
             onSwap={(uid) => sendMsg({ type: 'mulligan', swap: uid })}
             onDone={() => sendMsg({ type: 'mulligan', done: true })}
             onZoom={(_k, uid) => openHandZoom(uid)}
@@ -4210,6 +4321,7 @@ export default function App() {
               enteringSigils={enteringSigils}
               bouncedSigils={bouncedSigils}
               questFlashes={questFlashes}
+              wardFlashes={wardFlashes}
               lungingUnits={lungingUnits}
               boostedStats={boostedStats}
               timerVisual={timerVisual}
@@ -4254,8 +4366,13 @@ export default function App() {
                   const liveCost = handCostOverrides?.[h.uid] ?? h.cost;
                   const isPend = pendingHas('c:' + h.uid);
                   const isHidden = hiddenDrawUids.has(h.uid);
+                  const isPlayable = h.ok && !h.recalledThisRound && !h.locked;
+                  const isCondPlayActive = isPlayable && isHandCondPlayActive(view, h.key, liveCost);
                   const cls = [
                     'hand-card-wrapper',
+                    isPlayable ? 'playable' : '',
+                    isCondPlayActive ? 'cond-play-fire' : '',
+                    h.locked ? 'is-locked' : '',
                     (!h.ok || h.recalledThisRound) && !isPend ? 'dim' : '',
                     selectedUid === h.uid ? 'sel' : '',
                     isPend ? 'target-glow-white' : '',
@@ -4275,6 +4392,11 @@ export default function App() {
                       onPointerDown={() => handleHandPointerDown(h.uid)}
                     >
                       <MiniCard card={card} cost={liveCost} />
+                      {h.locked && (
+                        <span className="hand-card-lock-overlay" aria-hidden="true" data-testid={`hand-lock-${h.uid}`}>
+                          <span className="hand-card-lock-badge">🔒</span>
+                        </span>
+                      )}
                     </button>
                   );
                 })
@@ -4331,21 +4453,39 @@ export default function App() {
           (!pendingMine.ui || pendingMine.ui.kind === 'boardTarget' || pendingMine.ui.kind === 'handPick')
             ? pendingMine.options.filter((o) => o.kind === 'choice')
             : [];
+        const hintUi =
+          pendingMine?.ui && (pendingMine.ui.kind === 'boardTarget' || pendingMine.ui.kind === 'handPick')
+            ? pendingMine.ui
+            : null;
+        const hasStep = hintUi?.stepIndex != null && hintUi?.stepTotal != null;
+        const subtitle = hintUi?.subtitle;
         return (
           <div
-            className={`live-floating-hint${inlineChoiceOpts.length > 0 ? ' has-actions' : ''}`}
+            className={`live-floating-hint${inlineChoiceOpts.length > 0 ? ' has-actions' : ''}${hasStep ? ' is-chain-step' : ''}`}
             data-testid="live-floating-hint"
             role="status"
             aria-live="polite"
           >
-            <FormattedDesc text={floatingHint} />
+            {hasStep && (
+              <div className="floating-hint-step" data-testid="floating-hint-step">
+                Target {hintUi.stepIndex} of {hintUi.stepTotal}
+              </div>
+            )}
+            <div className="floating-hint-title">
+              <FormattedDesc text={floatingHint} />
+            </div>
+            {subtitle && (
+              <div className="floating-hint-subtitle" data-testid="floating-hint-subtitle">
+                <FormattedDesc text={subtitle} />
+              </div>
+            )}
             {inlineChoiceOpts.length > 0 && (
               <div className="floating-hint-actions">
                 {inlineChoiceOpts.map((opt) => (
                   <button
                     key={opt.key}
                     type="button"
-                    className="floating-hint-action-btn"
+                    className={`floating-hint-action-btn ${opt.key === 'skip:ability' || opt.key === 'skip:chain' ? 'is-skip-ward' : ''}`.trim()}
                     data-testid={`floating-choice-${opt.key}`}
                     onClick={() => dispatchChoice(opt.key)}
                   >
@@ -4359,50 +4499,19 @@ export default function App() {
       })()}
 
       {/* Post-game floating action bar when user dismissed EndModal to view the board */}
-      {view && side && view.winner && endDismissed && (() => {
-        const isDraftPostGame = draftView?.stage === 'post_game';
-        const isDraftSeriesOver = draftView?.stage === 'series_over';
-        const opponentLeft = !vsBot && !meta.opponentOnline;
-        const countdownSuffix = isDraftPostGame && postGameSecsLeft != null ? ` (${postGameSecsLeft}s)` : '';
-        const rmLabel = isDraftPostGame
-          ? draftView.nextGameReady.me
-            ? `Waiting…${countdownSuffix}`
-            : `Upgrade Deck${countdownSuffix}`
-          : opponentLeft
-            ? 'Opponent left'
-            : meta.rematch.me
-              ? 'Waiting…'
-              : isDraftSeriesOver
-                ? 'New Draft'
-                : 'Rematch';
-        return (
-          <div className="post-game-floating-bar" data-testid="post-game-floating-bar">
-            <button
-              type="button"
-              className="banner-btn go"
-              disabled={isDraftPostGame ? draftView.nextGameReady.me : meta.rematch.me || opponentLeft}
-              onClick={() => sendMsg({ type: isDraftPostGame ? 'draft_next_phase' : 'rematch' })}
-            >
-              {rmLabel}
-            </button>
-            <button type="button" className="banner-btn" onClick={() => setEndDismissed(false)}>
-              Results
-            </button>
-            {!isDraftPostGame && (
-              <button
-                type="button"
-                className="banner-btn"
-                onClick={() => {
-                  forgetRoom();
-                  showMenu();
-                }}
-              >
-                Menu
-              </button>
-            )}
-          </div>
-        );
-      })()}
+      {view && side && view.winner && endDismissed && (
+        <SpriteActionButton
+          src="/btn-inspect-clean.png"
+          label="Show Results"
+          testId="btn-end-show-results"
+          className="classic-end-return-btn"
+          tooltipPlacement="left"
+          onClick={() => {
+            playUiTabSelect();
+            setEndDismissed(false);
+          }}
+        />
+      )}
 
       {/* Anchored Trick card covering Nest/Castle during targeting/deck/discard, shrinking out before effect */}
       {!isMulligan && <AnchoredTrickOverlay trick={anchoredTrickVisual} cards={cards} />}
@@ -4435,7 +4544,52 @@ export default function App() {
             onChoose={dispatchChoice}
             onCancel={handleCancelPlay}
           />
+          <WardDiscardOverlay
+            pending={pendingMine}
+            cards={cards}
+            onChoose={dispatchChoice}
+            onCancel={handleCancelPlay}
+          />
         </>
+      )}
+
+      {lethalWardConfirm && (
+        <div
+          className="choice-overlay-scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm lethal Ward cost"
+          data-testid="ward-lethal-confirm"
+        >
+          <div className="focused-popup-box ward-lethal-box">
+            <div className="choice-header-box is-ward-header">
+              <div className="ward-discard-title">Pay lethal Ward cost?</div>
+              <div className="ward-discard-subtitle">{lethalWardConfirm.label}</div>
+            </div>
+            <div className="focused-popup-actions">
+              <button
+                type="button"
+                className="choice-action-btn is-primary"
+                data-testid="ward-lethal-confirm-btn"
+                onClick={() => {
+                  const fn = lethalWardConfirm.onConfirm;
+                  setLethalWardConfirm(null);
+                  fn();
+                }}
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                className="choice-action-btn is-cancel"
+                data-testid="ward-lethal-cancel-btn"
+                onClick={() => setLethalWardConfirm(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Deck & Discard pile info modal (or Discard-Picker modal for Necromancer, Revive, etc.) */}

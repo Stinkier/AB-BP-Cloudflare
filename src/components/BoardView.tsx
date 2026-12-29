@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react';
-import type { PublicCard, Side, SigilType, TraitKind } from '../game/cards';
-import { other, type PlayerView, type SigilView, type UnitView } from '../game/engine';
+import { useMemo, useRef, useState } from 'react';
+import type { PublicCard, Side, SigilType, TraitKind, WardSpec } from '../game/cards';
+import { formatWardBoardBadge, other, type PlayerView, type SigilView, type UnitView } from '../game/engine';
 import {
   BirdEggSvg,
   BirdSilhouetteSvg,
@@ -59,6 +59,7 @@ interface BoardViewProps {
   enteringSigils: Set<string>;
   bouncedSigils?: Record<string, number>;
   questFlashes?: Record<string, QuestFlashState>;
+  wardFlashes?: Record<string, number>;
   lungingUnits: Record<string, string>;
   boostedStats: Record<string, { atk?: boolean; hp?: boolean }>;
   timerVisual: TimerVisual;
@@ -100,6 +101,7 @@ export function BoardView({
   enteringSigils,
   bouncedSigils,
   questFlashes,
+  wardFlashes,
   lungingUnits,
   boostedStats,
   timerVisual,
@@ -140,6 +142,22 @@ export function BoardView({
   const battlefieldCastGlow = !!(canPlaySelected && selectedHand?.castAnywhere);
   const oppPassed = view.passed[oppSide];
   const canCancelPending = Boolean(pendingMine && pendingMine.ui?.canCancel);
+  const [hoveredWard, setHoveredWard] = useState<{ spec: WardSpec; baseCost: number } | null>(null);
+  const activeBaseCost = !pendingMine && canPlaySelected && selectedHand ? selectedHand.cost : 0;
+  const hoverResourceTotal =
+    hoveredWard && hoveredWard.spec.kind === 'resource'
+      ? hoveredWard.baseCost + hoveredWard.spec.amount
+      : null;
+  const hoverPulseBase = Boolean(hoveredWard && hoveredWard.spec.kind === 'baseDmg');
+  const disabledPendingWardMap = useMemo(() => {
+    const map: Record<string, { badge: string; label: string; spec: WardSpec }> = {};
+    if (pendingMine?.ui?.disabledWardTargets) {
+      for (const dw of pendingMine.ui.disabledWardTargets) {
+        map[dw.key] = { badge: dw.badge, label: dw.label, spec: dw.spec };
+      }
+    }
+    return map;
+  }, [pendingMine?.ui?.disabledWardTargets]);
 
   let passLabel = 'Pass';
   let passClass = '';
@@ -203,21 +221,41 @@ export function BoardView({
       )
     );
     const targetKey = `u:${realSide}:${lane}`;
+    const pendOpt = pendingOption(targetKey);
+    const disabledWardInfo =
+      disabledPendingWardMap[targetKey] ||
+      (!pendingMine && canPlaySelected && selectedHand?.disabledWardTargets?.[targetKey]
+        ? selectedHand.disabledWardTargets[targetKey]
+        : undefined);
     const isTarget =
       pendingHas(targetKey) ||
       hasPendingLane ||
       !!(selectedTargets && selectedTargets.includes(targetKey));
-    const wardTaxLabel = isTarget
-      ? pendingOption(targetKey)?.wardCostLabel || selectedHand?.targetWardCosts?.[targetKey]
-      : undefined;
+    const wardMeta = !pendingMine && canPlaySelected ? selectedHand?.targetWardMeta?.[targetKey] : undefined;
+    const activeWardSpec = isTarget ? pendOpt?.wardSpec || wardMeta?.spec : disabledWardInfo?.spec;
+    const wardBadgeLabel = isTarget
+      ? pendOpt?.wardBadgeText ||
+        wardMeta?.badge ||
+        (activeWardSpec ? formatWardBoardBadge(activeWardSpec, side) : undefined) ||
+        pendOpt?.wardCostLabel ||
+        selectedHand?.targetWardCosts?.[targetKey]
+      : disabledWardInfo?.badge;
+    const wardTooltipLabel = isTarget
+      ? pendOpt?.wardCostLabel || wardMeta?.label || selectedHand?.targetWardCosts?.[targetKey]
+      : disabledWardInfo
+        ? `Cannot afford Ward (${disabledWardInfo.badge})`
+        : undefined;
+    const isWardUnaffordable = Boolean(!isTarget && disabledWardInfo);
     const canPlace =
       !isTarget &&
+      !isWardUnaffordable &&
       owner === 'me' &&
       canPlaySelected &&
       !!selectedHand?.lanes &&
       selectedHand.lanes.includes(lane);
 
     const slotKey = `${owner}:${lane}`;
+    const wardFlashId = wardFlashes?.[slotKey];
     const enterClass = enteringUnits.has(slotKey) ? 'card-enter-pop' : '';
     const lungeClass = lungingUnits[slotKey] || '';
     const card = u ? cards[u.key] : null;
@@ -236,13 +274,33 @@ export function BoardView({
         id={`slot-${owner}-${lane}`}
         data-owner={owner}
         data-lane={lane}
-        className={`card-slot ${interactive ? 'interactive' : ''} ${isTarget ? 'target-glow-white' : ''} ${canPlace ? 'highlight-glow' : ''} ${lungeClass ? 'slot-lunging' : ''} ${isSpotlight ? 'is-choice-spotlight' : ''}`.trim()}
+        aria-disabled={isWardUnaffordable || undefined}
+        className={`card-slot ${interactive ? 'interactive' : ''} ${isTarget ? 'target-glow-white' : ''} ${isWardUnaffordable ? 'ward-unaffordable' : ''} ${canPlace ? 'highlight-glow' : ''} ${lungeClass ? 'slot-lunging' : ''} ${isSpotlight ? 'is-choice-spotlight' : ''}`.trim()}
         aria-label={
           u && card
-            ? `${owner === 'me' ? 'Your' : "Opponent's"} ${card.name} in lane ${lane} (${u.atk} attack, ${u.hp} health)${wardTaxLabel ? ` — ${wardTaxLabel}` : ''}`
+            ? `${owner === 'me' ? 'Your' : "Opponent's"} ${card.name} in lane ${lane} (${u.atk} attack, ${u.hp} health)${wardTooltipLabel ? ` — ${wardTooltipLabel}` : ''}`
             : `${owner === 'me' ? 'Your' : "Opponent's"} empty lane ${lane}`
         }
-        onClick={() => onSlotClick(owner, lane)}
+        onMouseEnter={() => {
+          if (isTarget && activeWardSpec) {
+            setHoveredWard({ spec: activeWardSpec, baseCost: activeBaseCost });
+          }
+        }}
+        onMouseLeave={() => {
+          if (hoveredWard) setHoveredWard(null);
+        }}
+        onFocus={() => {
+          if (isTarget && activeWardSpec) {
+            setHoveredWard({ spec: activeWardSpec, baseCost: activeBaseCost });
+          }
+        }}
+        onBlur={() => {
+          if (hoveredWard) setHoveredWard(null);
+        }}
+        onClick={() => {
+          setHoveredWard(null);
+          onSlotClick(owner, lane);
+        }}
         onPointerDown={() => {
           if (u && card) {
             onBoardPointerDown({ kind: 'unit', owner, lane });
@@ -273,10 +331,21 @@ export function BoardView({
             )}
           </span>
         )}
-        {wardTaxLabel && (
-          <span className="ward-tax-tag" data-testid={`ward-tax-${owner}-${lane}`}>
-            {wardTaxLabel}
+        {wardBadgeLabel && (
+          <span
+            className={`ward-tax-tag ${isWardUnaffordable ? 'is-unaffordable' : ''}`.trim()}
+            data-testid={`ward-tax-${owner}-${lane}`}
+          >
+            {wardBadgeLabel}
           </span>
+        )}
+        {wardFlashId != null && (
+          <span
+            key={`ward-burst-${wardFlashId}`}
+            className="ward-shatter-burst"
+            data-testid={`ward-burst-${owner}-${lane}`}
+            aria-hidden="true"
+          />
         )}
       </button>
     );
@@ -648,9 +717,9 @@ export function BoardView({
         aria-label="Turn controls and resource counters"
       >
         <div
-          className={`resource-counter ${side === 'B' ? 'egg' : 'snout'}`}
+          className={`resource-counter ${side === 'B' ? 'egg' : 'snout'} ${hoverResourceTotal != null ? 'ward-cost-preview' : ''}`.trim()}
           data-testid="me-resource-counter"
-          aria-label={`Your ${side === 'B' ? 'eggs' : 'snouts'}: ${view.eggs} of ${view.maxEggs}`}
+          aria-label={`Your ${side === 'B' ? 'eggs' : 'snouts'}: ${view.eggs} of ${view.maxEggs}${hoverResourceTotal != null ? `, preview cost ${hoverResourceTotal}` : ''}`}
         >
           {side === 'B' ? (
             <span aria-hidden="true">🥚</span>
@@ -658,6 +727,11 @@ export function BoardView({
             <SnoutIcon className="hud-snout-svg" />
           )}
           <span>{view.eggs}</span>
+          {hoverResourceTotal != null && (
+            <span className="ward-resource-preview-pill" data-testid="ward-resource-preview">
+              -{hoverResourceTotal}
+            </span>
+          )}
         </div>
 
         <div className="control-pass-group">
@@ -739,7 +813,7 @@ export function BoardView({
           <button
             type="button"
             id="me-struct"
-            className={`structure-card ${meBaseGlow ? 'target-glow-white targetable' : ''}`}
+            className={`structure-card ${meBaseGlow ? 'target-glow-white targetable' : ''} ${hoverPulseBase ? 'ward-hp-pulse' : ''}`.trim()}
             aria-label={`Your ${side === 'B' ? 'Nest' : 'Castle'}: ${displayBoard.me.hp} HP`}
             onClick={() => onBaseClick('me')}
           >
@@ -747,7 +821,9 @@ export function BoardView({
               {side === 'B' ? '🪹' : '🏰'}
             </div>
             <div className="structure-text">
-              <span className="hp-box">{displayBoard.me.hp}</span>
+              <span className={`hp-box ${hoverPulseBase ? 'ward-hp-pulse' : ''}`.trim()}>
+                {displayBoard.me.hp}
+              </span>
               {view.strikes.me > 0 && (
                 <span className="strike-badge">
                   ⚠ {view.strikes.me}/{view.strikes.max}

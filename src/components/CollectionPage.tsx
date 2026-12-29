@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type CardType, type PublicCard, type Rarity, type Side } from '../game/cards';
+import { DEFAULT_EXPANSION_YEAR, getExpansionYear } from '../game/expansionYears';
 import {
   getActivePublicCards,
   getDisplayPublicCards,
@@ -62,7 +63,7 @@ export function isDeckEditorDirty(
   return serializeDeckListForDirty(current.list) !== serializeDeckListForDirty(saved.list);
 }
 
-type OpenDrawer = 'type' | 'rarity' | 'cost' | null;
+type OpenDrawer = 'type' | 'rarity' | 'cost' | 'set' | null;
 type CardViewMode = 'simple' | 'full';
 
 function FormatCardIcon({ count }: { count: 3 | 1 }) {
@@ -278,6 +279,7 @@ const EMPTY_FILTERS: CardFilterState = {
   types: [],
   rarities: [],
   costs: [],
+  sets: [],
 };
 
 interface CollectionPageProps {
@@ -485,8 +487,23 @@ export function CollectionPage({
     return filterCollectionCards(activeCards, activeSide, filters);
   }, [activeCards, activeSide, filters]);
 
+  const selectedSets = filters.sets ?? [];
+
+  const availableSets = useMemo(() => {
+    const years = new Set<string>();
+    for (const [key, card] of Object.entries(activeCards)) {
+      if (!card || card.token) continue;
+      years.add(card.expansionYear || getExpansionYear(card, key) || DEFAULT_EXPANSION_YEAR);
+    }
+    return [...years].sort((a, b) => a.localeCompare(b));
+  }, [activeCards]);
+
   const activeFilterCount =
-    filters.types.length + filters.rarities.length + filters.costs.length + (filters.query.trim() ? 1 : 0);
+    filters.types.length +
+    filters.rarities.length +
+    filters.costs.length +
+    selectedSets.length +
+    (filters.query.trim() ? 1 : 0);
 
   const zoomIndex = useMemo(
     () => (zoomKey ? filteredCards.findIndex((item) => item.key === zoomKey) : -1),
@@ -716,6 +733,8 @@ export function CollectionPage({
     filters.rarities.length === 0 ? 'Rarity' : `Rarity (${filters.rarities.length})`;
   const costButtonLabel =
     filters.costs.length === 0 ? 'Cost' : `Cost (${filters.costs.length})`;
+  const setButtonLabel =
+    selectedSets.length === 0 ? 'Set' : `Set (${selectedSets.length})`;
 
   const renderFilterDrawer = () => (
     <div
@@ -817,6 +836,30 @@ export function CollectionPage({
             </div>
           </div>
         )}
+        {openDrawer === 'set' && (
+          <div className="col-drawer-panel" data-testid="filter-drawer-set">
+            <div className="col-drawer-row cost-grid-5x2">
+              {availableSets.map((yr) => {
+                const active = selectedSets.includes(yr);
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    className={`col-opt-btn ${active ? 'active' : ''}`}
+                    data-testid={`opt-set-${yr.replace(/[^0-9a-z]/gi, '')}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      playUiTabSelect();
+                      setFilters((f) => ({ ...f, sets: toggleInList(f.sets ?? [], yr) }));
+                    }}
+                  >
+                    {yr}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -873,6 +916,20 @@ export function CollectionPage({
           }}
         >
           <span>{costButtonLabel}</span>
+          <span className="col-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <button
+          type="button"
+          className={`col-filter-btn ${openDrawer === 'set' ? 'open' : ''} ${selectedSets.length > 0 ? 'has-val' : ''}`}
+          data-testid="filter-btn-set"
+          aria-expanded={openDrawer === 'set'}
+          onClick={() => {
+            playUiTabSelect();
+            setOpenDrawer((d) => (d === 'set' ? null : 'set'));
+          }}
+        >
+          <span>{setButtonLabel}</span>
           <span className="col-caret" aria-hidden="true">▾</span>
         </button>
 
@@ -1842,17 +1899,6 @@ export function CollectionPage({
           <div className="match-menu-box unsaved-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="match-menu-head">
               <h2>Unsaved Changes</h2>
-              <button
-                type="button"
-                className="match-menu-close"
-                aria-label="Cancel"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setUnsavedPromptOpen(false);
-                }}
-              >
-                ✕
-              </button>
             </div>
             <p className="match-menu-confirm-copy">
               You have unsaved changes to <strong>{editingDeck.name || 'this deck'}</strong>. Save them before leaving?
@@ -1914,17 +1960,6 @@ export function CollectionPage({
           <div className="match-menu-box unsaved-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="match-menu-head">
               <h2>Delete Deck</h2>
-              <button
-                type="button"
-                className="match-menu-close"
-                aria-label="Cancel"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setConfirmDelete(false);
-                }}
-              >
-                ✕
-              </button>
             </div>
             <p className="match-menu-confirm-copy">
               Delete <strong>{editingDeck.name || 'this deck'}</strong> permanently?

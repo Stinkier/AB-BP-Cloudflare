@@ -112,6 +112,19 @@ test('filterCollectionCards supports multi-select Type, Rarity, and Cost (0-9)',
     assert.ok(card.rarity === 'R' || card.rarity === 'L');
     assert.ok([0, 7, 8, 9].includes(card.cost));
   }
+
+  const multiSet = filterCollectionCards(CARDS, 'B', {
+    query: '',
+    types: [],
+    rarities: [],
+    costs: [],
+    sets: ["'17", "'20"],
+  });
+  assert.ok(multiSet.length > 0);
+  for (const { card } of multiSet) {
+    assert.equal(card.side, 'B');
+    assert.ok(card.expansionYear === "'17" || card.expansionYear === "'20");
+  }
 });
 
 test('paginateDecks places "New deck" in the first empty slot across 3x2 pages', () => {

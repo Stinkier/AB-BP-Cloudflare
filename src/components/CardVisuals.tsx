@@ -1,9 +1,12 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PublicCard, Side, SigilType, TraitKind } from '../game/cards';
+import { DEFAULT_EXPANSION_YEAR, getExpansionYear } from '../game/expansionYears';
 import {
   getCardDescNodes,
   getDescScale,
   getTitleScale,
+  isWardOneValue,
+  stripStandaloneWardOne,
   type CardDescToken,
 } from '../utils/cardText';
 
@@ -77,13 +80,29 @@ const LIFESTEAL_PLUS_CUTOUT =
 const WARD_HEX_PATH =
   'M 52.5 32 L 42.25 49.75 L 21.75 49.75 L 11.5 32 L 21.75 14.25 L 42.25 14.25 Z';
 
-// Bold geometric "1" carved transparently in the center of default Ward 1 hexagon
-const WARD_ONE_CUTOUT =
-  'M 29.5 21 H 35.5 V 38.2 H 40 V 43 H 24.5 V 38.2 H 29.5 V 27.6 L 25.6 30.4 L 23.2 26.2 Z';
-
 // 4-pointed curved astroid sparkle carved transparently for non-1 Wards (Ward 2, Ward—cost, etc.)
 const WARD_SPARKLE_CUTOUT =
   'M 32 20.5 Q 34 30 43.5 32 Q 34 34 32 43.5 Q 30 34 20.5 32 Q 30 30 32 20.5 Z';
+
+// Bold geometric "1" carved transparently inside WARD_HEX_PATH for standard Ward 1
+const WARD_ONE_CUTOUT =
+  'M 29.8 21.2 L 34.8 21.2 L 34.8 38.6 L 39.4 38.6 L 39.4 43.0 L 25.0 43.0 L 25.0 38.6 L 29.6 38.6 L 29.6 26.8 L 25.6 29.6 L 23.6 25.8 Z';
+
+function resolveWardBadgeKind(
+  card: Pick<PublicCard, 'ward' | 'wardText'>,
+  wardLabel?: string | null
+): '1' | 'special' {
+  if (wardLabel?.trim()) {
+    return isWardOneValue(wardLabel) ? '1' : 'special';
+  }
+  if (card.wardText?.trim()) {
+    return isWardOneValue(card.wardText) ? '1' : 'special';
+  }
+  if (card.ward) {
+    return card.ward.kind === 'resource' && card.ward.amount === 1 ? '1' : 'special';
+  }
+  return '1';
+}
 
 // Classic heater shield outer contour + evenly inset transparent inner shield cutout
 const SHIELDED_OUTER_PATH =
@@ -217,21 +236,32 @@ export function TraitIcon({
     );
   }
   if (trait === 'ward') {
-    const normalizedWard = wardBadge?.trim() ?? '';
-    const isDefaultWardOne = !normalizedWard || normalizedWard === '1';
-    const label = normalizedWard ? `Ward ${normalizedWard}` : 'Ward';
-    const pathD = inline
-      ? WARD_HEX_PATH
-      : `${WARD_HEX_PATH} ${isDefaultWardOne ? WARD_ONE_CUTOUT : WARD_SPARKLE_CUTOUT}`;
+    if (inline) {
+      return (
+        <svg
+          className={`trait-svg trait-ward trait-inline ${className}`.trim()}
+          viewBox="10 12 44 40"
+          role="img"
+          aria-label="Ward"
+        >
+          <path d={WARD_HEX_PATH} fill="#d97706" />
+        </svg>
+      );
+    }
+    const isOne = isWardOneValue(wardBadge);
     return (
       <svg
-        className={`trait-svg trait-ward ${inline ? 'trait-inline' : ''} ${className}`.trim()}
-        viewBox={inline ? '10 12 44 40' : '0 0 64 64'}
+        className={`trait-svg trait-ward ${isOne ? 'is-one' : 'is-special'} ${className}`.trim()}
+        viewBox="0 0 64 64"
         role="img"
-        aria-label={label}
+        aria-label={isOne ? 'Ward 1' : 'Ward'}
       >
-        {!inline && <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="4.2" />}
-        <path d={pathD} fill="currentColor" fillRule="evenodd" />
+        <circle cx="32" cy="32" r="29" fill="none" stroke="#d97706" strokeWidth="4.2" />
+        <path
+          d={`${WARD_HEX_PATH} ${isOne ? WARD_ONE_CUTOUT : WARD_SPARKLE_CUTOUT}`}
+          fill="#d97706"
+          fillRule="evenodd"
+        />
       </svg>
     );
   }
@@ -312,8 +342,8 @@ export function StopwatchSvg({ className = '' }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 80 92" aria-hidden="true">
       {/* Top stopwatch crown */}
-      <rect x="29" y="3" width="22" height="10" rx="3.5" fill="#2473c2" stroke="#103c73" strokeWidth="2.5" />
-      <rect x="35" y="11" width="10" height="8" fill="#1e65b5" />
+      <rect x="29" y="3" width="22" height="10" rx="3.5" fill="#1D63B8" stroke="#0E3566" strokeWidth="2.5" />
+      <rect x="35" y="11" width="10" height="8" fill="#1854A0" />
       {/* Angled right side pusher */}
       <rect
         x="57"
@@ -322,12 +352,12 @@ export function StopwatchSvg({ className = '' }: { className?: string }) {
         height="9"
         rx="3"
         transform="rotate(42 63.5 18.5)"
-        fill="#2473c2"
-        stroke="#103c73"
+        fill="#1D63B8"
+        stroke="#0E3566"
         strokeWidth="2.2"
       />
       {/* Main flat circular body */}
-      <circle cx="40" cy="53" r="34" fill="#2b82d9" stroke="#103c73" strokeWidth="4.5" />
+      <circle cx="40" cy="53" r="34" fill="#1D63B8" stroke="#0E3566" strokeWidth="4.5" />
     </svg>
   );
 }
@@ -358,7 +388,7 @@ export function HpHeartSvg({ className = '' }: { className?: string }) {
     >
       <path
         d="M 52 18.5 C 45.2 6, 37.5 0, 26.5 0 C 11.4 0, 0 14.5, 0 33.5 C 0 62, 22 83.5, 48.3 100.3 Q 52 102.66, 55.7 100.3 C 82 83.5, 104 62, 104 33.5 C 104 14.5, 92.6 0, 77.5 0 C 66.5 0, 58.8 6, 52 18.5 Z"
-        fill="#ff3232"
+        fill="#C91F24"
       />
     </svg>
   );
@@ -414,7 +444,7 @@ export function InlineAtkIcon({ className }: { className?: string } = {}) {
       viewBox="0 0 100 110"
       aria-hidden="true"
     >
-      <polygon points="50,0 100,37.4 100,110 0,110 0,37.4" fill="#00c665" />
+      <polygon points="50,0 100,37.4 100,110 0,110 0,37.4" fill="#0E8A43" />
     </svg>
   );
 }
@@ -428,18 +458,86 @@ export function InlineHpIcon({ className }: { className?: string } = {}) {
     >
       <path
         d="M 52 18.5 C 45.2 6, 37.5 0, 26.5 0 C 11.4 0, 0 14.5, 0 33.5 C 0 62, 22 83.5, 48.3 100.3 Q 52 102.66, 55.7 100.3 C 82 83.5, 104 62, 104 33.5 C 104 14.5, 92.6 0, 77.5 0 C 66.5 0, 58.8 6, 52 18.5 Z"
-        fill="#ff3232"
+        fill="#C91F24"
       />
     </svg>
   );
 }
 
-export function CardBack({ side, label }: { side: Side | 'any'; label?: string }) {
+const CARD_BACK_SRC: Record<Side, string> = {
+  B: '/assets/aistudio/card-back-birds_c0661a55.png',
+  P: '/assets/aistudio/card-back-pigs_b5a8088e.png',
+};
+
+export function getCardRarityTier(
+  card: Pick<PublicCard, 'rarity' | 'token'>,
+  isToken?: boolean
+): 'token' | 'L' | 'R' | 'C' {
+  if (card.token || isToken) return 'token';
+  if (card.rarity === 'L') return 'L';
+  if (card.rarity === 'R') return 'R';
+  return 'C';
+}
+
+export function getCardRarityClass(
+  card: Pick<PublicCard, 'rarity' | 'token'>,
+  isToken?: boolean
+): string {
+  const tier = getCardRarityTier(card, isToken);
+  if (tier === 'token') return 'rarity-token';
+  if (tier === 'L') return 'rarity-l';
+  if (tier === 'R') return 'rarity-r';
+  return 'rarity-c';
+}
+
+export function CardBack({
+  side,
+  label,
+  className = '',
+}: {
+  side: Side | 'any';
+  label?: string;
+  className?: string;
+}) {
+  const src = side === 'B' || side === 'P' ? CARD_BACK_SRC[side] : null;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [src]);
+
   const cls = side === 'B' ? 'birds' : side === 'P' ? 'pigs' : 'random';
-  const emblem = side === 'B' ? '🐦' : side === 'P' ? '🐷' : '🎲';
+  const showArt = Boolean(src) && !imgFailed;
+
   return (
-    <div className={`deck-card-back ${cls}`}>
-      <span className="deck-emblem" aria-hidden="true">{emblem}</span>
+    <div
+      className={`deck-card-back ${cls} ${showArt ? 'has-art' : 'is-fallback'} ${className}`.trim()}
+      data-card-back-side={side}
+    >
+      {showArt && src ? (
+        <img
+          src={src}
+          alt={side === 'B' ? 'Birds card back' : 'Pigs card back'}
+          draggable={false}
+          className="deck-card-back-img"
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <div className="deck-card-back-fallback" aria-hidden="true">
+          <div className="deck-card-back-gold-frame">
+            {side === 'B' ? (
+              <BirdSilhouetteSvg className="deck-fallback-silhouette is-bird" />
+            ) : side === 'P' ? (
+              <PigSilhouetteSvg className="deck-fallback-silhouette is-pig" />
+            ) : (
+              <div className="deck-fallback-split-emblem">
+                <BirdSilhouetteSvg className="deck-fallback-silhouette is-bird is-half" />
+                <PigSilhouetteSvg className="deck-fallback-silhouette is-pig is-half" />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {label ? <span className="deck-label">{label}</span> : null}
     </div>
   );
@@ -509,15 +607,18 @@ export const MiniCard = React.memo(function MiniCard({
     displayCost < card.cost ? 'cost-discounted' : displayCost > card.cost ? 'cost-increased' : '';
   const activeTraits = traits ?? card.traits ?? [];
   const hasBubbleTrait = Boolean(onBoard && activeTraits.includes('bubble'));
-  const resolvedWardBadge = wardLabel ?? card.wardText;
+  const resolvedWardBadge = resolveWardBadgeKind(card, wardLabel);
   const sigilType: SigilType = card.sigilType || 'countdown';
   const sigilVal = cd ?? (sigilType === 'charge' ? card.charges : card.countdown);
 
   const emojiCount = customImage ? 1 : countEmojiGraphemes(card.emoji);
+  const rarityCls = onBoard ? '' : getCardRarityClass(card);
+  const rarityTier = getCardRarityTier(card);
 
   return (
     <div
-      className={`card ${pig ? 'pig-card' : ''} ${stunned ? 'stunned' : ''} ${hasBubbleTrait ? 'has-bubble-sheen' : ''} ${extraClass}`.trim()}
+      className={`card ${pig ? 'pig-card' : ''} ${onBoard ? 'on-board' : rarityCls} ${stunned ? 'stunned' : ''} ${hasBubbleTrait ? 'has-bubble-sheen' : ''} ${extraClass}`.trim()}
+      data-rarity={onBoard ? undefined : rarityTier}
     >
       <div
         className={`card-art-fill ${!customImage ? `emoji-count-${emojiCount}` : ''}`.trim()}
@@ -569,11 +670,11 @@ export const MiniCard = React.memo(function MiniCard({
       {card.type === 'trick' && (
         <div className="badge badge-trick-wand" aria-hidden="true">
           <svg viewBox="0 0 36 36">
-            <line x1="5" y1="31" x2="21" y2="15" stroke="#8248f4" strokeWidth="3.4" strokeLinecap="round" />
-            <path d="M23 7 L25.2 12.2 L30.8 12.6 L26.4 16.2 L27.8 21.6 L23 18.6 L18.2 21.6 L19.6 16.2 L15.2 12.6 L20.8 12.2 Z" fill="#8248f4" />
-            <circle cx="15" cy="7" r="1.5" fill="#9c6bff" />
-            <circle cx="31" cy="7" r="1.4" fill="#9c6bff" />
-            <circle cx="32" cy="19" r="1.4" fill="#9c6bff" />
+            <line x1="5" y1="31" x2="21" y2="15" stroke="#6930C3" strokeWidth="3.4" strokeLinecap="round" />
+            <path d="M23 7 L25.2 12.2 L30.8 12.6 L26.4 16.2 L27.8 21.6 L23 18.6 L18.2 21.6 L19.6 16.2 L15.2 12.6 L20.8 12.2 Z" fill="#6930C3" />
+            <circle cx="15" cy="7" r="1.5" fill="#8B5CE6" />
+            <circle cx="31" cy="7" r="1.4" fill="#8B5CE6" />
+            <circle cx="32" cy="19" r="1.4" fill="#8B5CE6" />
           </svg>
         </div>
       )}
@@ -606,46 +707,75 @@ export const MiniCard = React.memo(function MiniCard({
   );
 });
 
-function RarityMark({ card }: { card: PublicCard }) {
-  if (card.token) {
-    return (
-      <div className="full-card-rarity token">
-        <span />
-      </div>
-    );
-  }
-  if (card.rarity === 'R') {
-    return (
-      <div className="full-card-rarity rare">
-        <span />
-      </div>
-    );
-  }
-  if (card.rarity === 'L') {
-    return (
-      <div className="full-card-rarity legendary">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <path
-            d="M50 7 L62 35 L93 38 L69 58 L77 89 L50 72 L23 89 L31 58 L7 38 L38 35 Z"
-            fill="#f5a623"
-            stroke="#f5a623"
-            strokeWidth="7"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-    );
-  }
+const BELT_PLAQUE_PATH = 'M 4,10 Q 32,-1 60,10 L 60,38 Q 32,49 4,38 Z';
+
+function BeltPlaqueBadge({
+  card,
+  cardKey,
+  isToken,
+}: {
+  card: PublicCard;
+  cardKey?: string;
+  isToken?: boolean;
+}) {
+  const uid = useId().replace(/:/g, '');
+  if (card.token || isToken) return null;
+  const tier = getCardRarityTier(card, isToken);
+  const yearLabel = card.expansionYear || getExpansionYear(card, cardKey) || DEFAULT_EXPANSION_YEAR;
+  const gradId = `belt-plaque-grad-${uid}`;
+
+  const stroke =
+    tier === 'token'
+      ? '#5A5652'
+      : tier === 'L'
+        ? '#AC620E'
+        : tier === 'R'
+          ? '#407A96'
+          : '#7A7A7C';
+
+  const flatFill = tier === 'token' ? '#8A8580' : '#C2C3C5';
+  const fill = tier === 'R' || tier === 'L' ? `url(#${gradId})` : flatFill;
+
   return (
-    <div className="full-card-rarity common">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <path
-          d="M50 10 L91 88 L9 88 Z"
-          fill="#a4b0ba"
-          stroke="#a4b0ba"
-          strokeWidth="8"
-          strokeLinejoin="round"
-        />
+    <div
+      className={`full-card-plaque plaque-${tier.toLowerCase()}`}
+      data-testid="full-card-plaque"
+      data-rarity={tier}
+      aria-label={`Expansion ${yearLabel}`}
+    >
+      <svg viewBox="0 0 64 48" aria-hidden="true">
+        {(tier === 'R' || tier === 'L') && (
+          <defs>
+            {tier === 'R' ? (
+              <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#60BADA" />
+                <stop offset="28%" stopColor="#60BADA" />
+                <stop offset="46%" stopColor="#D2ECF8" />
+                <stop offset="60%" stopColor="#60BADA" />
+                <stop offset="100%" stopColor="#4F9FC0" />
+              </linearGradient>
+            ) : (
+              <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#DC8610" />
+                <stop offset="22%" stopColor="#F6A820" />
+                <stop offset="42%" stopColor="#FFF6C8" />
+                <stop offset="56%" stopColor="#F6A820" />
+                <stop offset="78%" stopColor="#DE8912" />
+                <stop offset="100%" stopColor="#F6A820" />
+              </linearGradient>
+            )}
+          </defs>
+        )}
+        <path d={BELT_PLAQUE_PATH} fill={fill} stroke={stroke} strokeWidth="3" strokeLinejoin="round" />
+        <text
+          x="32"
+          y="25.5"
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="belt-plaque-year"
+        >
+          {yearLabel}
+        </text>
       </svg>
     </div>
   );
@@ -760,6 +890,7 @@ export const FullCard = React.memo(function FullCard({
   onArtPointerDown,
   autoFit = 'full',
   isToken,
+  cardKey,
 }: {
   card: PublicCard;
   cost?: number;
@@ -775,10 +906,17 @@ export const FullCard = React.memo(function FullCard({
   onArtPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
   autoFit?: FullCardAutoFitMode;
   isToken?: boolean;
+  cardKey?: string;
 }) {
   const pig = card.side === 'P';
   const traits = traitsOverride ?? card.traits ?? [];
-  const effectiveText = textOverride !== undefined ? textOverride : card.text;
+  const hasWardTrait = traits.includes('ward');
+  const resolvedWardBadge = resolveWardBadgeKind(card);
+  const rawEffectiveText = textOverride !== undefined ? textOverride : card.text;
+  const effectiveText =
+    hasWardTrait && resolvedWardBadge === '1'
+      ? stripStandaloneWardOne(rawEffectiveText, true)
+      : rawEffectiveText;
   const hasText = effectiveText.trim().length > 0;
   const hasCustomImg = !!customImage;
   const isOddballMultiTraitOnly = !hasCustomImg && traits.length >= 3 && !hasText;
@@ -795,7 +933,7 @@ export const FullCard = React.memo(function FullCard({
   // no synchronous useLayoutEffect reflows, only measures longer titles that might clip).
   useEffect(() => {
     if (autoFit !== 'grid') return;
-    if (card.name.trim().length <= 10) return;
+    if (card.name.trim().length <= 8) return;
     const zone = titleZoneRef.current;
     const nameEl = titleNameRef.current;
     if (!zone || !nameEl) return;
@@ -810,7 +948,7 @@ export const FullCard = React.memo(function FullCard({
       const measuredH = Math.max(nameEl.offsetHeight, nameEl.scrollHeight);
       if (measuredH <= 0) return;
       const naturalH = measuredH / curScale;
-      const nextScale = naturalH <= availH ? 1 : Math.max(0.42, Math.min(1, (availH / naturalH) * 0.98));
+      const nextScale = naturalH <= availH ? 1 : Math.max(0.36, Math.min(1, (availH / naturalH) * 0.95));
       if (Math.abs(nextScale - curScale) > 0.02) {
         nameEl.style.setProperty('--title-scale', nextScale.toFixed(3));
       }
@@ -851,7 +989,7 @@ export const FullCard = React.memo(function FullCard({
       if (naturalH <= availH) {
         nameEl.style.setProperty('--title-scale', '1');
       } else {
-        const nextScale = Math.max(0.42, Math.min(1, (availH / naturalH) * 0.98));
+        const nextScale = Math.max(0.36, Math.min(1, (availH / naturalH) * 0.95));
         nameEl.style.setProperty('--title-scale', nextScale.toFixed(3));
       }
     };
@@ -888,7 +1026,7 @@ export const FullCard = React.memo(function FullCard({
       const fontSize = parseFloat(cs.fontSize) || 12;
       const lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.18;
       const max3LinesH = lineHeight * 3.18;
-      return inner.getBoundingClientRect().height <= max3LinesH;
+      return Math.max(inner.offsetHeight, inner.scrollHeight) <= max3LinesH;
     };
 
     const fitText = (force = false) => {
@@ -951,16 +1089,26 @@ export const FullCard = React.memo(function FullCard({
       ? 'traits-right'
       : 'traits-split';
 
+  const rarityCls = getCardRarityClass(card, isToken);
+  const rarityTier = getCardRarityTier(card, isToken);
+
   return (
-    <div className={`full-card ${pig ? 'pig-card' : ''}`} data-testid="full-card">
-      <div className="full-card-left">
-        {!card.token && <RarityMark card={card} />}
-        <div ref={titleZoneRef} className="full-card-title-zone">
-          <div
-            ref={titleNameRef}
-            className="full-card-name"
-            style={{ '--title-scale': fallbackTitleScale } as React.CSSProperties}
-          >
+    <div
+      className={`full-card ${pig ? 'pig-card' : ''} ${rarityCls}`}
+      data-testid="full-card"
+      data-rarity={rarityTier}
+    >
+      <div className="full-card-inner">
+        <div className="full-card-left">
+          {!card.token && !isToken && rarityTier !== 'token' && (
+            <BeltPlaqueBadge card={card} cardKey={cardKey} isToken={isToken} />
+          )}
+          <div ref={titleZoneRef} className="full-card-title-zone">
+            <div
+              ref={titleNameRef}
+              className="full-card-name"
+              style={{ '--title-scale': fallbackTitleScale } as React.CSSProperties}
+            >
             {card.name}
           </div>
         </div>
@@ -998,7 +1146,7 @@ export const FullCard = React.memo(function FullCard({
                   key={t}
                   trait={t}
                   className="full-trait-icon"
-                  wardBadge={t === 'ward' ? card.wardText : undefined}
+                  wardBadge={t === 'ward' ? resolvedWardBadge : undefined}
                 />
               ))}
             </div>
@@ -1012,7 +1160,7 @@ export const FullCard = React.memo(function FullCard({
                 key={t}
                 trait={t}
                 className="full-trait-icon"
-                wardBadge={t === 'ward' ? card.wardText : undefined}
+                wardBadge={t === 'ward' ? resolvedWardBadge : undefined}
               />
             ))}
           </div>
@@ -1065,6 +1213,7 @@ export const FullCard = React.memo(function FullCard({
         ) : (
           <div className="full-card-type">Trick</div>
         )}
+        </div>
       </div>
     </div>
   );

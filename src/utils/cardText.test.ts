@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getDescScale, getTitleScale, groupCardDescNodes, tokenizeCardDesc } from './cardText';
+import {
+  getDescScale,
+  getTitleScale,
+  groupCardDescNodes,
+  isWardOneValue,
+  stripStandaloneWardOne,
+  tokenizeCardDesc,
+} from './cardText';
 import { CARDS } from '../game/cards';
 
 test('tokenizeCardDesc parses +3 Atk, 2|3 stat pairs, and standalone Atk|Hp / Hp / Atk / eggs / snouts', () => {
@@ -182,13 +189,34 @@ test('updated card wordings (Energonicons, Leonard, here, Summon, Hockey Matilda
   assert.equal(CARDS.general_grunter.text, 'After you play a card from your hand, give this +2 Atk this round.');
 
   // Magnet: inline snout token (+1 snouts) + clean grouping
-  assert.equal(CARDS.magnet.text, 'Playing this does not end your turn. Gain +1 snouts this round only.');
+  assert.equal(CARDS.magnet.text, 'Playing this does not end your turn. Gain +1 snouts.');
   const magnetTokens = tokenizeCardDesc(CARDS.magnet.text);
   assert.deepEqual(magnetTokens, [
     { kind: 'text', value: 'Playing this does not end your turn. Gain ' },
     { kind: 'snout', value: '+1' },
-    { kind: 'text', value: ' this round only.' },
+    { kind: 'text', value: '.' },
   ]);
   const magnetNodes = groupCardDescNodes(magnetTokens);
   assert.ok(magnetNodes.some((n) => n.type === 'cluster' && n.token.kind === 'snout' && n.token.value === '+1'));
+});
+
+test('isWardOneValue and stripStandaloneWardOne obey the 2-badge + plain-inline Ward rules', () => {
+  assert.equal(isWardOneValue('1'), true);
+  assert.equal(isWardOneValue('1 egg'), true);
+  assert.equal(isWardOneValue('1 snout.'), true);
+  assert.equal(isWardOneValue(''), true);
+  assert.equal(isWardOneValue('2'), false);
+  assert.equal(isWardOneValue('2 eggs'), false);
+  assert.equal(isWardOneValue('special'), false);
+  assert.equal(isWardOneValue('discard a card'), false);
+
+  assert.equal(stripStandaloneWardOne('Ward 1 egg.', true), '');
+  assert.equal(stripStandaloneWardOne('Ward 1 snout', true), '');
+  assert.equal(stripStandaloneWardOne('Ward 1. Play: draw a card.', true), 'Play: draw a card.');
+  assert.equal(stripStandaloneWardOne('Play: draw a card. Ward 1 egg.', true), 'Play: draw a card.');
+  assert.equal(stripStandaloneWardOne('Ward 1 egg.', false), 'Ward 1 egg.');
+  assert.equal(stripStandaloneWardOne('Ward 2 eggs.', true), 'Ward 2 eggs.');
+  assert.equal(stripStandaloneWardOne('Ward—discard a card.', true), 'Ward—discard a card.');
+  assert.equal(stripStandaloneWardOne('The Castle has Ward 1 egg.', true), 'The Castle has Ward 1 egg.');
+  assert.equal(stripStandaloneWardOne('Give target bird Ward 1.', true), 'Give target bird Ward 1.');
 });

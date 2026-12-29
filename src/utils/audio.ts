@@ -298,6 +298,7 @@ export function unlockAudio(): void {
   if (!uiSfxPreloaded) {
     uiSfxPreloaded = true;
     preloadSfxIds(UI_SFX_IDS);
+    preloadSfxIds(['coinflip', 'coin_prize']);
     void loadAudioBuffer(CARD_SELECT_PART_URL);
   }
   if (ctx.state === 'suspended') {
@@ -549,6 +550,7 @@ function playOfficialSfxOnce(
   opts?: {
     gainScale?: number;
     delaySec?: number;
+    playbackRate?: number;
     fallback?: () => void;
     fallbackDurationMs?: number;
   },
@@ -563,6 +565,8 @@ function playOfficialSfxOnce(
 
   const gainScale = opts?.gainScale ?? 1;
   const delaySec = Math.max(0, opts?.delaySec ?? 0);
+  const rawRate = opts?.playbackRate ?? 1;
+  const playbackRate = Number.isFinite(rawRate) ? Math.max(0.5, Math.min(2.0, rawRate)) : 1;
 
   const triggerBuffer = (buf: AudioBuffer, actualDelay: number) => {
     const cur = getSfxCtx(false);
@@ -571,6 +575,7 @@ function playOfficialSfxOnce(
       const src = cur.ctx.createBufferSource();
       const g = cur.ctx.createGain();
       src.buffer = buf;
+      src.playbackRate.setValueAtTime(playbackRate, cur.ctx.currentTime + Math.max(0, actualDelay));
       const startAt = cur.ctx.currentTime + Math.max(0, actualDelay);
       const offset = Math.min(Math.max(0, entry.trimStartSec), Math.max(0, buf.duration - 0.02));
       g.gain.setValueAtTime(entry.gain * gainScale, startAt);
@@ -808,9 +813,25 @@ function playProceduralCoinFlipSound() {
   }
 }
 
-/** Game start coin flip: official AB Epic Coinflip.mp3 with procedural fallback */
-export function playCoinFlipSound(): number {
-  return playOfficialSfxOnce('coinflip', { fallback: playProceduralCoinFlipSound, fallbackDurationMs: 1220 });
+/** Preload both coin flip and coin prize audio buffers ahead of the flip animation */
+export function preloadCoinFlipAudio(): void {
+  preloadSfxIds(['coinflip', 'coin_prize']);
+}
+
+/** Game start coin flip: official AB Epic Coinflip.mp3 synced to animation speed */
+export function playCoinFlipSound(playbackRate = 1): number {
+  return playOfficialSfxOnce('coinflip', {
+    playbackRate,
+    fallback: playProceduralCoinFlipSound,
+    fallbackDurationMs: 1724,
+  });
+}
+
+/** Game start coin reveal chime: Wheel of Fortune main prize MP3 (plays for both first & second) */
+export function playCoinPrizeSound(): number {
+  return playOfficialSfxOnce('coin_prize', {
+    fallbackDurationMs: 1230,
+  });
 }
 
 /** Stun SFX: official AB Epic Stun.mp3 (scales louder for multi-target stuns) */

@@ -1,5 +1,6 @@
 import { CARD_CATALOG } from './cardCatalog';
 import { ABILITY_OVERRIDES } from './cardAbilities';
+import { getExpansionYear, type ExpansionYear } from './expansionYears';
 
 export type Side = 'B' | 'P';
 export type CardType = 'unit' | 'trick' | 'sigil';
@@ -175,6 +176,7 @@ export type ConditionKind =
   | 'baseHpMax'
   | 'deckMax'
   | 'sameLaneTrigger'
+  | 'adjacentLaneTrigger'
   | 'playedUnitMaxAtk'
   | 'hasOwnUnit';
 
@@ -197,7 +199,9 @@ export interface TaskSpec {
   excessTo?: 'enemyBase' | 'rightEnemy' | 'rightEnemyChain' | 'ownBase';
   repeat?: number;
   chainAmounts?: number[];
+  chainOptional?: boolean;
   splashOtherAmount?: number;
+  damageEverythingElse?: boolean;
   minTargets?: number;
   cond?: ConditionKind;
   condVal?: number;
@@ -338,6 +342,7 @@ export interface CardDef {
   name: string;
   cost: number;
   rarity?: Rarity;
+  expansionYear?: ExpansionYear | string;
   atk?: number;
   hp?: number;
   sigilType?: SigilType;
@@ -498,6 +503,7 @@ export interface PublicCard {
   type: CardType;
   cost: number;
   rarity: Rarity;
+  expansionYear?: ExpansionYear | string;
   atk: number | null;
   hp: number | null;
   emoji: string;
@@ -753,6 +759,7 @@ for (const [key, entry] of Object.entries(CARD_CATALOG)) {
     emoji: entry.emoji,
     text: entry.text,
     ...ov,
+    expansionYear: getExpansionYear({ ...entry, expansionYear: undefined }, key),
   };
 }
 
@@ -825,6 +832,7 @@ export function publicCards(): Record<string, PublicCard> {
       type: c.type,
       cost: c.cost,
       rarity: c.rarity || 'C',
+      expansionYear: c.token ? undefined : (c.expansionYear ?? getExpansionYear(c, k)),
       atk: c.atk ?? null,
       hp: c.hp ?? null,
       emoji: c.emoji,

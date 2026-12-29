@@ -16,7 +16,6 @@ import {
   Smile,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import {
   publicCards,
@@ -26,6 +25,7 @@ import {
   type SigilType,
   type TraitKind,
 } from '../game/cards';
+import { EXPANSION_YEARS, type ExpansionYear } from '../game/expansionYears';
 import {
   BirdEggSvg,
   BirdSilhouetteSvg,
@@ -37,6 +37,7 @@ import {
   PigSnoutSvg,
   TraitIcon,
 } from './CardVisuals';
+import { isWardOneValue } from '../utils/cardText';
 import {
   ABILITY_INSERT_SNIPPETS,
   CARD_EMOJI_CATEGORIES,
@@ -69,14 +70,13 @@ interface CardDesignerPageProps {
   onNotify?: (msg: string) => void;
 }
 
-const ALL_TRAITS: { kind: TraitKind; label: string }[] = [
+const ALL_TRAITS: { kind: Exclude<TraitKind, 'ward'>; label: string }[] = [
   { kind: 'piercing', label: 'Piercing' },
   { kind: 'guard', label: 'Guard' },
   { kind: 'repel', label: 'Repel' },
   { kind: 'shielded', label: 'Shielded' },
   { kind: 'bubble', label: 'Bubble' },
   { kind: 'lifesteal', label: 'Lifesteal' },
-  { kind: 'ward', label: 'Ward' },
 ];
 
 const ART_BG_SWATCHES = [
@@ -285,18 +285,37 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
     []
   );
 
-  const handleToggleTrait = useCallback((trait: TraitKind) => {
+  const handleToggleTrait = useCallback((trait: Exclude<TraitKind, 'ward'>) => {
     playUiTabSelect();
     setDraft((prev) => {
       const has = prev.traits.includes(trait);
       const next = has ? prev.traits.filter((t) => t !== trait) : [...prev.traits, trait];
+      return { ...prev, traits: next, updatedAt: Date.now() };
+    });
+  }, []);
+
+  const handleSetWardMode = useCallback((mode: '1' | 'special') => {
+    playUiTabSelect();
+    setDraft((prev) => {
+      const hasWard = prev.traits.includes('ward');
+      const curIsOne = hasWard && isWardOneValue(prev.wardCost);
+      const curMode: 'off' | '1' | 'special' = !hasWard ? 'off' : curIsOne ? '1' : 'special';
+      if (curMode === mode) {
+        return {
+          ...prev,
+          traits: prev.traits.filter((t) => t !== 'ward'),
+          wardCost: undefined,
+          updatedAt: Date.now(),
+        };
+      }
+      const nextTraits = hasWard ? prev.traits : [...prev.traits, 'ward' as TraitKind];
       const nextWardCost =
-        trait === 'ward'
-          ? has
-            ? undefined
-            : prev.wardCost?.trim() || '1'
-          : prev.wardCost;
-      return { ...prev, traits: next, wardCost: nextWardCost, updatedAt: Date.now() };
+        mode === '1'
+          ? '1'
+          : prev.wardCost?.trim() && !isWardOneValue(prev.wardCost)
+            ? prev.wardCost
+            : 'special';
+      return { ...prev, traits: nextTraits, wardCost: nextWardCost, updatedAt: Date.now() };
     });
   }, []);
 
@@ -774,6 +793,25 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
                   <option value="sigil">Sigil</option>
                 </select>
               </label>
+
+              <label className="cd-field cd-field-full">
+                <span>Expansion Year</span>
+                <select
+                  value={draft.expansionYear}
+                  disabled={draft.token}
+                  data-testid="cd-select-expansion-year"
+                  onChange={(e) => {
+                    playUiTabSelect();
+                    updateDraft('expansionYear', e.target.value as ExpansionYear);
+                  }}
+                >
+                  {EXPANSION_YEARS.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
 
@@ -946,17 +984,46 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
                         </button>
                       );
                     })}
+                    {(() => {
+                      const hasWard = draft.traits.includes('ward');
+                      const wardOneActive = hasWard && isWardOneValue(draft.wardCost);
+                      const wardSpecialActive = hasWard && !wardOneActive;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className={`cd-trait-toggle is-ward ${wardOneActive ? 'is-on' : ''}`}
+                            aria-pressed={wardOneActive}
+                            data-testid="cd-trait-ward-1"
+                            onClick={() => handleSetWardMode('1')}
+                          >
+                            <TraitIcon trait="ward" wardBadge="1" className="cd-trait-mini-ico" />
+                            <span>Ward 1</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`cd-trait-toggle is-ward ${wardSpecialActive ? 'is-on' : ''}`}
+                            aria-pressed={wardSpecialActive}
+                            data-testid="cd-trait-ward-special"
+                            onClick={() => handleSetWardMode('special')}
+                          >
+                            <TraitIcon trait="ward" wardBadge="special" className="cd-trait-mini-ico" />
+                            <span>Ward ✦</span>
+                          </button>
+                        </>
+                      );
+                    })()}
                   </div>
-                  {draft.traits.includes('ward') && (
+                  {draft.traits.includes('ward') && !isWardOneValue(draft.wardCost) && (
                     <label className="cd-field cd-ward-cost-field">
-                      <span>Ward Cost (number or custom cost)</span>
+                      <span>Custom Ward cost (also write it in Card Text, e.g. Ward 2. or Ward—discard a card.)</span>
                       <input
                         type="text"
                         maxLength={28}
-                        value={draft.wardCost ?? ''}
+                        value={draft.wardCost === 'special' ? '' : (draft.wardCost ?? '')}
                         data-testid="cd-input-ward-cost"
-                        placeholder="e.g. 1, 2, discard a card, -2 hp"
-                        onChange={(e) => updateDraft('wardCost', e.target.value)}
+                        placeholder="Optional label (e.g. 2, discard a card, -2 hp)"
+                        onChange={(e) => updateDraft('wardCost', e.target.value.trim() ? e.target.value : 'special')}
                       />
                     </label>
                   )}
@@ -1312,17 +1379,6 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
           >
             <div className="cd-modal-head">
               <h3>My Custom Cards ({gallery.length})</h3>
-              <button
-                type="button"
-                className="cd-modal-close"
-                aria-label="Close gallery"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setGalleryOpen(false);
-                }}
-              >
-                <X size={18} />
-              </button>
             </div>
 
             <div className="cd-gallery-body">
@@ -1395,6 +1451,19 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
                 </div>
               )}
             </div>
+
+            <div className="cd-modal-foot">
+              <button
+                type="button"
+                className="cd-action-btn"
+                onClick={() => {
+                  playUiPopupLeave();
+                  setGalleryOpen(false);
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1418,17 +1487,6 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
           >
             <div className="cd-modal-head">
               <h3>Share &amp; Import Card</h3>
-              <button
-                type="button"
-                className="cd-modal-close"
-                aria-label="Close share dialog"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setShareOpen(false);
-                }}
-              >
-                <X size={18} />
-              </button>
             </div>
 
             <div className="cd-share-body">
@@ -1484,6 +1542,19 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
                 </button>
               </div>
             </div>
+
+            <div className="cd-modal-foot">
+              <button
+                type="button"
+                className="cd-action-btn"
+                onClick={() => {
+                  playUiPopupLeave();
+                  setShareOpen(false);
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1507,17 +1578,6 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
           >
             <div className="cd-modal-head">
               <h3>Clone Official Card</h3>
-              <button
-                type="button"
-                className="cd-modal-close"
-                aria-label="Close official card picker"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setCloneOpen(false);
-                }}
-              >
-                <X size={18} />
-              </button>
             </div>
 
             <div className="cd-clone-search">
@@ -1558,6 +1618,19 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
                   <p>No official cards match &ldquo;{cloneQuery}&rdquo;.</p>
                 </div>
               )}
+            </div>
+
+            <div className="cd-modal-foot">
+              <button
+                type="button"
+                className="cd-action-btn"
+                onClick={() => {
+                  playUiPopupLeave();
+                  setCloneOpen(false);
+                }}
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

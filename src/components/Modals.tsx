@@ -4,6 +4,7 @@ import type { ActiveEffect, PlayerView } from '../game/engine';
 import { getCardGlossaryItems, type QuestProgressInfo } from '../utils/cardGlossary';
 import { playUiPopupEnter, playUiPopupLeave, playUiTabSelect } from '../utils/audio';
 import { BirdEggSvg, FormattedDesc, FullCard, MiniCard, TraitIcon } from './CardVisuals';
+import { SpriteActionButton } from './SpriteActionButton';
 
 export function ZoomModal({
   cardKey,
@@ -186,7 +187,13 @@ export function ZoomModal({
                       data-testid={`glossary-item-${item.id}`}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {item.trait && <TraitIcon trait={item.trait} className="zoom-glossary-trait-icon" />}
+                      {item.trait && (
+                        <TraitIcon
+                          trait={item.trait}
+                          className="zoom-glossary-trait-icon"
+                          wardBadge={item.trait === 'ward' ? item.wardBadge : undefined}
+                        />
+                      )}
                       <div className="zoom-glossary-desc">
                         <span className="zoom-glossary-label">{item.label}:</span>{' '}
                         <FormattedDesc text={item.description} />
@@ -468,8 +475,6 @@ export function EndModal({
   onMenu: () => void;
   onViewBoard: () => void;
 }) {
-  const won = view.winner === side;
-  const draw = view.winner === 'draw';
   const isDraftPostGame = draftView?.stage === 'post_game';
   const isDraftSeriesOver = draftView?.stage === 'series_over';
   const isDraft = isDraftPostGame || isDraftSeriesOver;
@@ -477,26 +482,19 @@ export function EndModal({
   const countdownSuffix =
     isDraftPostGame && postGameSecsLeft != null ? ` (${postGameSecsLeft}s)` : '';
 
-  const seriesWon = isDraftSeriesOver && draftView?.seriesWinner === side;
-  const title = isDraftSeriesOver
-    ? seriesWon
-      ? 'Series Victory! 🏆'
-      : 'Series Lost'
-    : draw
-      ? 'Draw!'
-      : won
-        ? 'You win! 🎉'
-        : 'You lost';
-
-  const color = isDraftSeriesOver
-    ? seriesWon
-      ? '#2e7d32'
-      : '#c62828'
-    : won
-      ? '#2e7d32'
-      : draw
-        ? '#455a64'
-        : '#c62828';
+  const effectiveWinner: 'B' | 'P' | 'draw' =
+    isDraftSeriesOver && (draftView?.seriesWinner === 'B' || draftView?.seriesWinner === 'P')
+      ? draftView.seriesWinner
+      : view.winner === 'B' || view.winner === 'P'
+        ? view.winner
+        : 'draw';
+  const won = view.winner === side;
+  const title =
+    effectiveWinner === 'B'
+      ? 'BIRDS WIN!'
+      : effectiveWinner === 'P'
+        ? 'PIGS WIN!'
+        : 'DRAW!';
 
   const reason =
     isDraftSeriesOver && draftView?.forfeitBy
@@ -515,112 +513,145 @@ export function EndModal({
             ? 'Round 20 tie limit reached.'
             : '';
 
+  const centerActionLabel = isDraftPostGame && draftView
+    ? draftView.nextGameReady.me
+      ? `Waiting…${countdownSuffix}`
+      : draftView.nextGameReady.opp
+        ? `Upgrade Deck (ready)${countdownSuffix}`
+        : `Upgrade Deck${countdownSuffix}`
+    : opponentLeft
+      ? 'Opponent left'
+      : rematch.me
+        ? 'Waiting…'
+        : rematch.opp
+          ? isDraftSeriesOver
+            ? 'New Draft (ready)'
+            : 'Rematch (ready)'
+          : isDraftSeriesOver
+            ? 'New Draft'
+            : 'Rematch';
+
+  const centerDisabled = isDraftPostGame && draftView
+    ? draftView.nextGameReady.me
+    : rematch.me || opponentLeft;
+
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Game over">
-      <div className="end-modal-box">
-        <h2 style={{ color }}>{title}</h2>
-        {isDraft && draftView && (
-          <div className="end-series-score" data-testid="end-series-score">
-            <strong>
-              Birds {draftView.seriesScore.B} – {draftView.seriesScore.P} Pigs
-            </strong>
-            <span>Draft - First to {draftView.targetWins}</span>
-          </div>
-        )}
-        {reason ? <div style={{ fontWeight: 700, color: '#555' }}>{reason}</div> : null}
-
-        {isDraftPostGame && draftView && onNextUpgrade ? (
-          <button
-            type="button"
-            className="end-btn btn-primary"
-            data-testid="btn-next-upgrade"
-            disabled={draftView.nextGameReady.me}
-            onClick={() => {
-              playUiTabSelect();
-              onNextUpgrade();
-            }}
-          >
-            {draftView.nextGameReady.me
-              ? `Waiting for opponent…${countdownSuffix}`
-              : draftView.nextGameReady.opp
-                ? `Next: Upgrade Deck (opponent ready)${countdownSuffix}`
-                : `Next: Upgrade Deck${countdownSuffix}`}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="end-btn btn-primary"
-            data-testid="btn-rematch"
-            disabled={rematch.me || opponentLeft}
-            onClick={() => {
-              playUiTabSelect();
-              onRematch();
-            }}
-          >
-            {opponentLeft
-              ? 'Opponent left'
-              : rematch.me
-                ? 'Waiting for opponent…'
-                : rematch.opp
-                  ? isDraftSeriesOver
-                    ? 'New Draft (opponent is ready)'
-                    : 'Rematch (opponent is ready)'
-                  : isDraftSeriesOver
-                    ? 'New Draft'
-                    : 'Rematch'}
-          </button>
-        )}
-
-        {isDraft && onSaveDraftDeck && (
-          <button
-            type="button"
-            className="end-btn btn-save-draft"
-            data-testid="end-save-draft-btn"
-            onClick={() => {
-              playUiTabSelect();
-              onSaveDraftDeck();
-            }}
-          >
-            {draftSaved ? 'Saved to Collection ✓' : 'Save Draft Deck to Collection'}
-          </button>
-        )}
-
-        {onReplay && (
-          <button
-            type="button"
-            className="end-btn btn-replay"
-            data-testid="btn-end-replay"
-            onClick={() => {
-              playUiTabSelect();
-              onReplay();
-            }}
-          >
-            View Replay
-          </button>
-        )}
-
-        {!isDraftPostGame && (
-          <button
-            type="button"
-            className="end-btn btn-secondary"
-            onClick={() => {
-              playUiTabSelect();
-              onMenu();
-            }}
-          >
-            Menu
-          </button>
-        )}
-        <button
-          type="button"
-          className="small-link"
+    <div className="classic-end-backdrop" role="dialog" aria-modal="true" aria-label="Game over">
+      <div className="classic-end-bar">
+        <SpriteActionButton
+          src="/btn-inspect-clean.png"
+          label="View Board"
+          testId="btn-end-view-board"
+          className="classic-end-inspect-btn"
+          tooltipPlacement="bottom"
           onClick={() => {
             playUiPopupLeave();
             onViewBoard();
           }}
-        >
-          View the board
-        </button>
+        />
+
+        <div className="classic-end-header">
+          <h2 className="classic-end-title">{title}</h2>
+          {isDraft && draftView && (
+            <div className="classic-end-sub" data-testid="end-series-score">
+              Birds {draftView.seriesScore.B} – {draftView.seriesScore.P} Pigs · First to {draftView.targetWins}
+            </div>
+          )}
+          {reason ? <div className="classic-end-sub">{reason}</div> : null}
+        </div>
+
+        <div className="classic-end-hero">
+          {effectiveWinner === 'B' ? (
+            <img
+              src="/Red%20Cheering.webp"
+              alt="Red bird cheering"
+              draggable={false}
+              className="classic-end-sprite"
+            />
+          ) : effectiveWinner === 'P' ? (
+            <img
+              src="/Pig%20cheering.webp"
+              alt="Pig cheering"
+              draggable={false}
+              className="classic-end-sprite"
+            />
+          ) : (
+            <>
+              <img
+                src="/Red%20Cheering.webp"
+                alt="Red bird"
+                draggable={false}
+                className="classic-end-sprite is-draw-pair"
+              />
+              <img
+                src="/Pig%20cheering.webp"
+                alt="Pig"
+                draggable={false}
+                className="classic-end-sprite is-draw-pair"
+              />
+            </>
+          )}
+        </div>
+
+        <div className="classic-end-footer">
+          <div className="classic-end-actions">
+            {!isDraftPostGame && (
+              <SpriteActionButton
+                src="/btn-menu.png"
+                label="Menu"
+                testId="btn-end-menu"
+                className="classic-end-action-btn"
+                onClick={() => {
+                  playUiTabSelect();
+                  onMenu();
+                }}
+              />
+            )}
+
+            <SpriteActionButton
+              src="/btn-restart.png"
+              label={centerActionLabel}
+              testId={isDraftPostGame && draftView && onNextUpgrade ? 'btn-next-upgrade' : 'btn-rematch'}
+              className="classic-end-action-btn"
+              disabled={centerDisabled}
+              onClick={() => {
+                playUiTabSelect();
+                if (isDraftPostGame && draftView && onNextUpgrade) {
+                  onNextUpgrade();
+                } else {
+                  onRematch();
+                }
+              }}
+            />
+
+            {onReplay && (
+              <SpriteActionButton
+                src="/btn-replay.png"
+                label="View Replay"
+                testId="btn-end-replay"
+                className="classic-end-action-btn"
+                onClick={() => {
+                  playUiTabSelect();
+                  onReplay();
+                }}
+              />
+            )}
+          </div>
+
+          {isDraft && onSaveDraftDeck && (
+            <button
+              type="button"
+              className="classic-end-draft-save"
+              data-testid="end-save-draft-btn"
+              onClick={() => {
+                playUiTabSelect();
+                onSaveDraftDeck();
+              }}
+            >
+              {draftSaved ? 'Saved to Collection ✓' : 'Save Draft Deck'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

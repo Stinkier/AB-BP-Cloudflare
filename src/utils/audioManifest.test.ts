@@ -100,13 +100,13 @@ test('all 122 official MP3 assets exist on disk under public with valid gains an
   const musicEntries = Object.entries(MUSIC_MANIFEST);
   const gameOverSet = new Set<string>(GAME_OVER_SFX_IDS);
 
-  assert.equal(sfxEntries.length, 41, 'expected 41 SFX entries (18 original + 6 cheers + 8 UI + 9 win/draw)');
+  assert.equal(sfxEntries.length, 42, 'expected 42 SFX entries (18 original + 6 cheers + 8 UI + coin_prize + 9 win/draw)');
   assert.equal(musicEntries.length, 81, 'expected 81 official music entries (59 original looping + 8 AB Go + 14 Main Menu themes)');
 
   for (const [id, entry] of sfxEntries) {
-    const isUiSfx = id.startsWith('ui_');
+    const isAiStudioSfx = id.startsWith('ui_') || id === 'coin_prize';
     const isGameOverSfx = gameOverSet.has(id);
-    const expectedPrefix = isUiSfx
+    const expectedPrefix = isAiStudioSfx
       ? '/assets/aistudio/'
       : isGameOverSfx
         ? `${OFFICIAL_AUDIO_BASE}/music/`

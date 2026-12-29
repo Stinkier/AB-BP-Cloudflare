@@ -1454,18 +1454,33 @@ export function simApplyPlay(
     }
   }
 
-  // Pay eggs (+ numeric Ward tax if targeting an enemy Ward unit) & remove from hand
+  // Pay eggs (+ Ward tax if targeting an enemy Ward unit); strictly reject unaffordable Ward targets
   let extraWardCost = 0;
+  let wardDiscardCount = 0;
+  let wardBaseDmg = 0;
   if (action.target && action.target.startsWith(`u:${opp}:`)) {
     const tLane = +action.target.split(':')[2];
     const tUnit = st.lanes[opp][tLane - 1];
     if (tUnit?.ward) {
-      if (tUnit.ward.kind === 'resource') extraWardCost = tUnit.ward.amount;
-      else if (tUnit.ward.kind === 'discard') st.handCount[side] = Math.max(0, st.handCount[side] - tUnit.ward.count);
-      else if (tUnit.ward.kind === 'baseDmg') simDamageBase(st, side, tUnit.ward.amount);
+      if (tUnit.ward.kind === 'resource') {
+        extraWardCost = tUnit.ward.amount;
+        if (st.eggs[side] < cost + extraWardCost) return false;
+      } else if (tUnit.ward.kind === 'discard') {
+        wardDiscardCount = tUnit.ward.count;
+        if (st.handCount[side] < 1 + wardDiscardCount) return false;
+      } else if (tUnit.ward.kind === 'baseDmg') {
+        wardBaseDmg = tUnit.ward.amount;
+        if (st.hp[side] < wardBaseDmg) return false;
+      }
     }
   }
   st.eggs[side] = Math.max(0, st.eggs[side] - cost - extraWardCost);
+  if (wardDiscardCount > 0) {
+    st.handCount[side] = Math.max(0, st.handCount[side] - wardDiscardCount);
+  }
+  if (wardBaseDmg > 0) {
+    simDamageBase(st, side, wardBaseDmg);
+  }
   st.myHand.splice(idx, 1);
   st.handCount[side] = Math.max(0, st.handCount[side] - 1);
   const priorFromHand = st.priorPlayedFromHand[side];

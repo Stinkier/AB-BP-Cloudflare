@@ -25,6 +25,7 @@ import {
   setAnimSpeed,
   subscribeAnimSpeed,
 } from '../utils/animSpeed';
+import { SpriteActionButton } from './SpriteActionButton';
 
 function SpeakerSvg({ muted }: { muted: boolean }) {
   if (muted) {
@@ -323,14 +324,6 @@ export function AudioSettingsModal({ onClose }: AudioSettingsModalProps) {
       <div className="match-menu-box audio-only-box" onClick={(e) => e.stopPropagation()}>
         <div className="match-menu-head">
           <h2>Audio</h2>
-          <button
-            type="button"
-            className="match-menu-close"
-            aria-label="Close audio settings"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
         </div>
 
         <AudioSlidersBlock />
@@ -341,7 +334,7 @@ export function AudioSettingsModal({ onClose }: AudioSettingsModalProps) {
           data-testid="btn-audio-done"
           onClick={handleClose}
         >
-          Done
+          Close
         </button>
       </div>
     </div>
@@ -429,14 +422,6 @@ export function MatchMenuModal({
                 ? 'Leave to Menu?'
                 : 'Settings'}
           </h2>
-          <button
-            type="button"
-            className="match-menu-close"
-            aria-label="Close settings"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
         </div>
 
         {confirmStep === 'none' ? (
@@ -457,78 +442,102 @@ export function MatchMenuModal({
 
             <div className="match-menu-divider" aria-hidden="true" />
 
-            <div className="match-menu-actions">
-              {isReplayMode && onSaveReplay && (
-                <button
-                  type="button"
-                  className="match-menu-btn is-save"
-                  data-testid="btn-menu-replay-save"
+            {isReplayMode ? (
+              <div className="match-menu-sprite-actions is-replay">
+                {onSaveReplay && (
+                  <SpriteActionButton
+                    src="/btn-save.png"
+                    label="Save Replay"
+                    testId="btn-menu-replay-save"
+                    className="match-menu-sprite-btn"
+                    onClick={() => {
+                      playUiTabSelect();
+                      onSaveReplay();
+                    }}
+                  />
+                )}
+
+                <SpriteActionButton
+                  src="/btn-menu.png"
+                  label="Leave to Menu"
+                  testId="btn-menu-leave"
+                  className="match-menu-sprite-btn"
                   onClick={() => {
-                    playUiTabSelect();
-                    onSaveReplay();
+                    if (matchActive) {
+                      playUiTabSelect();
+                      setConfirmStep('leave');
+                    } else {
+                      playUiPopupLeave();
+                      onLeaveToMenu();
+                      onClose();
+                    }
                   }}
-                >
-                  Save
-                </button>
-              )}
+                />
 
-              {isReplayMode && onBackToGame && (
-                <button
-                  type="button"
-                  className="match-menu-btn is-back-game"
-                  data-testid="btn-menu-back-to-game"
+                {onBackToGame && (
+                  <SpriteActionButton
+                    src="/btn-checkmark-blue.png"
+                    label="Back to Game"
+                    testId="btn-menu-back-to-game"
+                    className="match-menu-sprite-btn"
+                    onClick={() => {
+                      playUiPopupLeave();
+                      onBackToGame();
+                      onClose();
+                    }}
+                  />
+                )}
+
+                <SpriteActionButton
+                  src="/btn-resume.png"
+                  label="Resume"
+                  testId="btn-menu-resume"
+                  className="match-menu-sprite-btn"
+                  onClick={handleClose}
+                />
+              </div>
+            ) : (
+              <div className="match-menu-sprite-actions">
+                {showConcede && (
+                  <SpriteActionButton
+                    src="/btn-concede.png"
+                    label="Concede Match"
+                    testId="btn-menu-concede"
+                    className="match-menu-sprite-btn"
+                    disabled={!canConcede}
+                    onClick={() => {
+                      playUiTabSelect();
+                      setConfirmStep('concede');
+                    }}
+                  />
+                )}
+
+                <SpriteActionButton
+                  src="/btn-menu.png"
+                  label="Leave to Menu"
+                  testId="btn-menu-leave"
+                  className="match-menu-sprite-btn"
                   onClick={() => {
-                    playUiPopupLeave();
-                    onBackToGame();
-                    onClose();
+                    if (matchActive) {
+                      playUiTabSelect();
+                      setConfirmStep('leave');
+                    } else {
+                      playUiPopupLeave();
+                      onLeaveToMenu();
+                      onClose();
+                    }
                   }}
-                >
-                  Back to Game
-                </button>
-              )}
+                />
 
-              {showConcede && !isReplayMode && (
-                <button
-                  type="button"
-                  className="match-menu-btn is-danger"
-                  data-testid="btn-menu-concede"
-                  disabled={!canConcede}
-                  onClick={() => {
-                    playUiTabSelect();
-                    setConfirmStep('concede');
-                  }}
-                >
-                  Concede Match
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="match-menu-btn is-secondary"
-                data-testid="btn-menu-leave"
-                onClick={() => {
-                  if (matchActive) {
-                    playUiTabSelect();
-                    setConfirmStep('leave');
-                  } else {
-                    playUiPopupLeave();
-                    onLeaveToMenu();
-                    onClose();
-                  }
-                }}
-              >
-                Leave to Menu
-              </button>
-
-              <button
-                type="button"
-                className="match-menu-btn is-primary"
-                data-testid="btn-menu-resume"
-                onClick={handleClose}
-              >
-                Resume
-              </button>
-            </div>
+                <SpriteActionButton
+                  src="/btn-resume.png"
+                  label="Resume"
+                  testId="btn-menu-resume"
+                  className="match-menu-sprite-btn"
+                  onClick={handleClose}
+                />
+              </div>
+            )}
           </>
         ) : confirmStep === 'concede' ? (
           <div className="match-menu-confirm">

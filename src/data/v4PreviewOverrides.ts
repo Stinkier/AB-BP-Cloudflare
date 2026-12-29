@@ -10,6 +10,7 @@ import {
   type TraitKind,
   type WardSpec,
 } from '../game/cards';
+import { getExpansionYear } from '../game/expansionYears';
 
 /** Alias for the engine's complete card definition type, used by V4 new expansion cards. */
 export type CardDefinition = CardDef;
@@ -542,7 +543,7 @@ export const V4_PREVIEW_OVERRIDES: Record<string, V4CardOverride> = {
   },
   magnet: {
     changeType: 'text',
-    text: 'Playing this does not end your turn. Gain +1 snouts this round only.',
+    text: 'Playing this does not end your turn. Gain +1 snouts.',
     diffSummary: 'Clarified snout gain text',
   },
   pigtrooper: {
@@ -817,7 +818,7 @@ export const V4_PREVIEW_OVERRIDES: Record<string, V4CardOverride> = {
     changeType: 'buff',
     atk: 2,
     hp: 1,
-    text: 'Play: gain +3 snouts this round only.',
+    text: 'Play: gain +3 snouts.',
     abilityOverrides: { play: { t: 'eggBonus', n: 3 } },
     diffSummary: '3|2 +2 snouts → 2|1 +3 snouts',
   },
@@ -1014,6 +1015,56 @@ export const V4_PREVIEW_OVERRIDES: Record<string, V4CardOverride> = {
     abilityOverrides: { play: { t: 'allBonus', adjacentOnly: true } },
     diffSummary: 'All pigs → This and adjacent pigs',
   },
+  chain_lightning: {
+    changeType: 'rework',
+    text: 'Deal -3 Hp, -2 Hp, and -1 Hp on up to 3 separate targets.',
+    abilityOverrides: {
+      play: {
+        t: 'dealDamage',
+        scope: 'any',
+        chainAmounts: [3, 2, 1],
+        chainOptional: true,
+      },
+    },
+    diffSummary: 'Enemies only → Up to 3 separate targets (any)',
+    note: 'Can now target your own birds and Nest, and lets you Skip/Done early.',
+  },
+  bomb_patch: {
+    changeType: 'rework',
+    cost: 4,
+    text: 'Choose a target. Deal -3 Hp to everything else.',
+    abilityOverrides: {
+      needs: undefined,
+      play: {
+        t: 'dealDamage',
+        scope: 'any',
+        amount: 3,
+        damageEverythingElse: true,
+      },
+    },
+    diffSummary: '3 snouts, requires pig → 4 snouts, spare 1 target',
+  },
+  professor_pig: {
+    changeType: 'nerf',
+    cost: 4,
+    atk: 4,
+    hp: 4,
+    diffSummary: '3 snouts 3|3 → 4 snouts 4|4',
+  },
+  chronicler_pig: {
+    changeType: 'rework',
+    hp: 5,
+    text: 'When a pig is played in an adjacent lane, gain +1 snout.',
+    abilityOverrides: {
+      play: undefined,
+      onAllyPlayed: {
+        t: 'eggBonus',
+        n: 1,
+        cond: 'adjacentLaneTrigger',
+      },
+    },
+    diffSummary: 'Play: draw → adjacent pig played: +1 snout; 2|4 → 2|5',
+  },
 };
 
 /**
@@ -1056,6 +1107,7 @@ function cardDefToPublicCard(c: CardDef): PublicCard {
     type: c.type,
     cost: c.cost,
     rarity: c.rarity || 'C',
+    expansionYear: c.token ? undefined : (c.expansionYear ?? getExpansionYear(c)),
     atk: c.atk ?? null,
     hp: c.hp ?? null,
     emoji: c.emoji,

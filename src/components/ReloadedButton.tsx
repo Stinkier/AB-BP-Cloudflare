@@ -10,7 +10,13 @@ export type ReloadedVariant =
   | 'tabletop'
   | 'card-designer'
   | 'instructions'
-  | 'database';
+  | 'database'
+  | 'tut-lvl-1'
+  | 'tut-lvl-2'
+  | 'tut-lvl-3'
+  | 'tut-lvl-4'
+  | 'start-bot'
+  | 'find-match';
 
 interface PanelGeometry {
   outerPolygon: string;
@@ -114,6 +120,60 @@ const PANEL_GEOMETRY: Record<ReloadedVariant, PanelGeometry> = {
     innerQuad:
       'polygon(3px 5.5px, calc(100% - 2.5px) 5px, calc(100% - 3px) calc(100% - 2.5px), 2.5px calc(100% - 3px))',
     textInsetStyle: { padding: '5px 5px 3px 5px' },
+  },
+
+  // 11. Tutorial Level 1: slim 3–4px white border, subtle stepped ledge bottom-right
+  'tut-lvl-1': {
+    outerPolygon:
+      'polygon(0px 2px, 100% 0px, calc(100% - 1px) 100%, 58% 100%, 56.5% calc(100% - 3px), 0.5px calc(100% - 3.5px))',
+    innerQuad:
+      'polygon(3.5px 5.5px, calc(100% - 3.5px) 3.5px, calc(100% - 4.5px) calc(100% - 6.5px), 4px calc(100% - 7px))',
+    textInsetStyle: { padding: '6px 14px 8px 14px' },
+  },
+
+  // 12. Tutorial Level 2: slim 3–4px white border, gentle top-left tab + right flange
+  'tut-lvl-2': {
+    outerPolygon:
+      'polygon(0px 0px, 38% 0px, 39.5% 3px, calc(100% - 3px) 4px, calc(100% - 3px) 28%, 100% 33%, 100% 76%, calc(100% - 3px) 81%, calc(100% - 3px) 100%, 0.5px calc(100% - 1px))',
+    innerQuad:
+      'polygon(3.5px 6.5px, calc(100% - 6.5px) 7.5px, calc(100% - 6.5px) calc(100% - 3.5px), 4px calc(100% - 4.5px))',
+    textInsetStyle: { padding: '7px 16px 6px 14px' },
+  },
+
+  // 13. Tutorial Level 3: slim 3–4px white border, lower-left flange + top-right tilt
+  'tut-lvl-3': {
+    outerPolygon:
+      'polygon(3px 1.5px, calc(100% - 1px) 0px, 100% calc(100% - 2px), 3.5px 100%, 0px 92%, 0px 44%, 3px 40%)',
+    innerQuad:
+      'polygon(6.5px 5px, calc(100% - 4px) 3.5px, calc(100% - 3.5px) calc(100% - 5.5px), 6.5px calc(100% - 4px))',
+    textInsetStyle: { padding: '6px 14px 6px 16px' },
+  },
+
+  // 14. Tutorial Level 4: slim 3–4px white border, top-right angled crest + bottom-left step
+  'tut-lvl-4': {
+    outerPolygon:
+      'polygon(0.5px 3px, 52% 2.5px, 54% 0px, calc(100% - 0.5px) 0px, 100% calc(100% - 3px), 44% calc(100% - 3px), 42.5% 100%, 0px 100%)',
+    innerQuad:
+      'polygon(3.5px 6.5px, calc(100% - 3.5px) 3.5px, calc(100% - 3.5px) calc(100% - 6.5px), 3.5px calc(100% - 4px))',
+    textInsetStyle: { padding: '7px 14px 7px 14px' },
+  },
+
+  // 15. Start Match vs. Bot CTA: 3.5–4px white frame, tapered bottom-right ledge + right fin
+  'start-bot': {
+    outerPolygon:
+      'polygon(0px 1.5px, calc(100% - 3.5px) 0px, calc(100% - 3.5px) 22%, 100% 28%, 100% 78%, calc(100% - 3.5px) 84%, calc(100% - 3.5px) 100%, 48% 100%, 46.5% calc(100% - 3px), 0.5px calc(100% - 3.5px))',
+    innerQuad:
+      'polygon(4px 5px, calc(100% - 7px) 3.5px, calc(100% - 7px) calc(100% - 6.5px), 4px calc(100% - 7px))',
+    textInsetStyle: { padding: '5px 14px 7px 12px' },
+  },
+
+  // 16. Find Match CTA: 3.5–4px white frame, upper-left crest + lower-left flange
+  'find-match': {
+    outerPolygon:
+      'polygon(0px 0px, 44% 0px, 45.5% 3px, calc(100% - 1px) 3px, 100% calc(100% - 1px), 34% 100%, 32.5% calc(100% - 3px), 0px calc(100% - 3px))',
+    innerQuad:
+      'polygon(4px 6.5px, calc(100% - 4px) 6.5px, calc(100% - 3.5px) calc(100% - 6px), 4px calc(100% - 6.5px))',
+    textInsetStyle: { padding: '6px 12px 6px 12px' },
   },
 };
 
@@ -541,6 +601,196 @@ function PanelArtwork({ variant }: { variant: ReloadedVariant }) {
           <rect width="210" height="56" fill="#0d3c91" opacity="0.16" />
         </svg>
       );
+
+    case 'tut-lvl-1':
+      // Sunlit meadow & slingshot basics
+      return (
+        <svg viewBox="0 0 420 92" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="tut1-sky" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#1fa2e8" />
+              <stop offset="58%" stopColor="#6ed4f5" />
+              <stop offset="100%" stopColor="#c5f2b4" />
+            </linearGradient>
+            <linearGradient id="tut1-hill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#86d147" />
+              <stop offset="100%" stopColor="#3e8c26" />
+            </linearGradient>
+          </defs>
+          <rect width="420" height="92" fill="url(#tut1-sky)" />
+          <polygon points="36,0 92,0 164,92 84,92" fill="#ffffff" opacity="0.15" />
+          <circle cx="378" cy="24" r="34" fill="#fff5b8" opacity="0.45" />
+          <path d="M0 64 Q85 38 190 62 T420 50 L420 92 L0 92 Z" fill="#63b53c" opacity="0.72" />
+          <path d="M0 72 Q120 48 250 74 T420 62 L420 92 L0 92 Z" fill="url(#tut1-hill)" />
+          <g transform="translate(20,16)" opacity="0.88">
+            <rect x="14" y="34" width="8" height="36" rx="3.5" fill="#703e1a" />
+            <path d="M18 38 L22 10 Q23 5 27 6 Q31 7 29 12 L22 38 Z" fill="#5c3012" />
+            <path d="M14 38 L10 13 Q9 8 14 7 Q18 7 18 12 L20 37 Z" fill="#9a5928" />
+            <rect x="8" y="10" width="11" height="5.5" rx="2" transform="rotate(-8 13 12)" fill="#c62828" />
+            <rect x="20" y="9" width="11" height="5.5" rx="2" transform="rotate(9 25 11)" fill="#a81b1b" />
+          </g>
+          <g transform="translate(352,22)" opacity="0.9">
+            <circle cx="24" cy="24" r="21" fill="#e53935" />
+            <circle cx="24" cy="24" r="14" fill="#ffffff" />
+            <circle cx="24" cy="24" r="7.5" fill="#e53935" />
+          </g>
+          <rect width="420" height="92" fill="#0d354f" opacity="0.2" />
+        </svg>
+      );
+
+    case 'tut-lvl-2':
+      // Golden amber workshop & eggs / resources
+      return (
+        <svg viewBox="0 0 420 92" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="tut2-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#d97706" />
+              <stop offset="52%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b45309" />
+            </linearGradient>
+            <radialGradient id="tut2-glow" cx="50%" cy="42%" r="55%">
+              <stop offset="0%" stopColor="#fef08a" stopOpacity="0.52" />
+              <stop offset="100%" stopColor="#92400e" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="420" height="92" fill="url(#tut2-bg)" />
+          <rect width="420" height="92" fill="url(#tut2-glow)" />
+          <polygon points="78,0 132,0 182,92 114,92" fill="#fff3b0" opacity="0.16" />
+          <polygon points="270,0 326,0 368,92 298,92" fill="#fff3b0" opacity="0.12" />
+          <rect x="0" y="72" width="420" height="20" fill="#7c3e12" opacity="0.55" />
+          <ellipse cx="44" cy="52" rx="18" ry="23" transform="rotate(-14 44 52)" fill="#fde68a" stroke="#92400e" strokeWidth="2.5" opacity="0.88" />
+          <ellipse cx="38" cy="41" rx="4.5" ry="7.5" transform="rotate(-14 38 41)" fill="#ffffff" opacity="0.65" />
+          <g transform="translate(352,20)" opacity="0.9">
+            <circle cx="24" cy="24" r="21" fill="#e2e8f0" stroke="#64748b" strokeWidth="2.5" />
+            <circle cx="24" cy="24" r="14" fill="none" stroke="#94a3b8" strokeWidth="2" />
+            <ellipse cx="17" cy="15" rx="6" ry="3" transform="rotate(-28 17 15)" fill="#ffffff" opacity="0.7" />
+          </g>
+          <path d="M104 16 L106.5 22 L112.5 24.5 L106.5 27 L104 33 L101.5 27 L95.5 24.5 L101.5 22 Z" fill="#fef9c3" opacity="0.9" />
+          <path d="M318 62 L320 67 L325 69 L320 71 L318 76 L316 71 L311 69 L316 67 Z" fill="#fef9c3" opacity="0.85" />
+          <rect width="420" height="92" fill="#451a03" opacity="0.18" />
+        </svg>
+      );
+
+    case 'tut-lvl-3':
+      // Royal teal-indigo tactical traits banner
+      return (
+        <svg viewBox="0 0 420 92" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="tut3-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#1d4ed8" />
+              <stop offset="50%" stopColor="#0f766e" />
+              <stop offset="100%" stopColor="#1e3a8a" />
+            </linearGradient>
+          </defs>
+          <rect width="420" height="92" fill="url(#tut3-bg)" />
+          <polygon points="0,0 148,0 92,92 0,92" fill="#38bdf8" opacity="0.14" />
+          <polygon points="282,0 420,0 420,92 238,92" fill="#2dd4bf" opacity="0.15" />
+          <g transform="translate(22,20)" opacity="0.85">
+            <path d="M22 4 C31 8 38 10 42 10 L40 31 C39 43 30 50 22 54 C14 50 5 43 4 31 L2 10 C6 10 13 8 22 4 Z" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="2.5" />
+            <path d="M22 14 L22 42 M13 28 L31 28" stroke="#e0f2fe" strokeWidth="3.5" strokeLinecap="round" />
+          </g>
+          <g transform="translate(356,18)" opacity="0.9">
+            <polygon points="26,2 8,32 22,32 18,54 38,22 24,22" fill="#fde047" stroke="#ca8a04" strokeWidth="2" strokeLinejoin="round" />
+          </g>
+          <circle cx="96" cy="22" r="2.2" fill="#bae6fd" opacity="0.8" />
+          <circle cx="326" cy="72" r="2.5" fill="#99f6e4" opacity="0.8" />
+          <rect width="420" height="92" fill="#082f49" opacity="0.2" />
+        </svg>
+      );
+
+    case 'tut-lvl-4':
+      // Electric magenta-crimson React burst banner
+      return (
+        <svg viewBox="0 0 420 92" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="tut4-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#6b21a8" />
+              <stop offset="52%" stopColor="#be185d" />
+              <stop offset="100%" stopColor="#dc2626" />
+            </linearGradient>
+            <radialGradient id="tut4-core" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#fda4af" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#4c0519" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="420" height="92" fill="url(#tut4-bg)" />
+          <g fill="#ffffff" opacity="0.12">
+            <polygon points="210,46 0,0 56,0" />
+            <polygon points="210,46 112,0 162,0" />
+            <polygon points="210,46 254,0 310,0" />
+            <polygon points="210,46 364,0 420,0" />
+            <polygon points="210,46 420,44 420,92" />
+            <polygon points="210,46 290,92 228,92" />
+            <polygon points="210,46 168,92 108,92" />
+            <polygon points="210,46 0,92 0,48" />
+          </g>
+          <rect width="420" height="92" fill="url(#tut4-core)" />
+          <g transform="translate(22,18)" opacity="0.9">
+            <polygon points="24,2 30,19 48,19 33,30 39,48 24,37 9,48 15,30 0,19 18,19" fill="#fde047" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
+          </g>
+          <g transform="translate(362,14)" opacity="0.92">
+            <path d="M18 4 L30 4 L25 39 L20 39 Z" fill="#fff7ed" stroke="#450a0a" strokeWidth="2.5" strokeLinejoin="round" />
+            <circle cx="22.5" cy="52" r="5.5" fill="#fde047" stroke="#450a0a" strokeWidth="2.5" />
+          </g>
+          <rect width="420" height="92" fill="#2e1065" opacity="0.16" />
+        </svg>
+      );
+
+    case 'start-bot':
+      // Vibrant fiery amber-red-gold battle banner
+      return (
+        <svg viewBox="0 0 420 72" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="sbot-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#c2410c" />
+              <stop offset="48%" stopColor="#ea580c" />
+              <stop offset="100%" stopColor="#ca8a04" />
+            </linearGradient>
+            <radialGradient id="sbot-glow" cx="50%" cy="40%" r="55%">
+              <stop offset="0%" stopColor="#fef08a" stopOpacity="0.48" />
+              <stop offset="100%" stopColor="#7c2d12" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="420" height="72" fill="url(#sbot-bg)" />
+          <g fill="#ffffff" opacity="0.14">
+            <polygon points="0,0 74,0 24,72 0,72" />
+            <polygon points="94,0 132,0 82,72 44,72" />
+            <polygon points="322,0 374,0 326,72 274,72" />
+            <polygon points="392,0 420,0 420,72 344,72" />
+          </g>
+          <rect width="420" height="72" fill="url(#sbot-glow)" />
+          <path d="M0 54 Q110 38 220 56 T420 46 L420 72 L0 72 Z" fill="#7c2d12" opacity="0.28" />
+          <path d="M52 14 L54.5 20 L60.5 22.5 L54.5 25 L52 31 L49.5 25 L43.5 22.5 L49.5 20 Z" fill="#fef9c3" opacity="0.88" />
+          <path d="M368 40 L370 45 L375 47 L370 49 L368 54 L366 49 L361 47 L366 45 Z" fill="#fef9c3" opacity="0.82" />
+        </svg>
+      );
+
+    case 'find-match':
+      // Vibrant sky-blue to emerald arena banner
+      return (
+        <svg viewBox="0 0 420 72" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="fmat-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0284c7" />
+              <stop offset="52%" stopColor="#0ea5e9" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </linearGradient>
+            <radialGradient id="fmat-glow" cx="50%" cy="38%" r="55%">
+              <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.48" />
+              <stop offset="100%" stopColor="#0c4a6e" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="420" height="72" fill="url(#fmat-bg)" />
+          <g fill="#ffffff" opacity="0.16">
+            <polygon points="16,0 82,0 132,72 58,72" />
+            <polygon points="338,0 404,0 362,72 288,72" />
+          </g>
+          <rect width="420" height="72" fill="url(#fmat-glow)" />
+          <path d="M0 54 Q96 36 212 56 T420 42 L420 72 L0 72 Z" fill="#15803d" opacity="0.42" />
+          <path d="M46 18 L48.5 24 L54.5 26.5 L48.5 29 L46 35 L43.5 29 L37.5 26.5 L43.5 24 Z" fill="#fff7b8" opacity="0.9" />
+          <path d="M372 14 L374 19 L379 21 L374 23 L372 28 L370 23 L365 21 L370 19 Z" fill="#fff7b8" opacity="0.86" />
+        </svg>
+      );
   }
 }
 
@@ -553,6 +803,7 @@ interface ReloadedBaseProps {
   ariaLabel?: string;
   ariaExpanded?: boolean;
   disabled?: boolean;
+  dataStart?: boolean;
 }
 
 type ReloadedButtonProps =
@@ -568,7 +819,7 @@ type ReloadedButtonProps =
     });
 
 export function ReloadedButton(props: ReloadedButtonProps) {
-  const { variant, className = '', children, peeking, testId, ariaLabel, ariaExpanded, disabled } = props;
+  const { variant, className = '', children, peeking, testId, ariaLabel, ariaExpanded, disabled, dataStart } = props;
   const geo = PANEL_GEOMETRY[variant];
   const isUtility =
     variant === 'tabletop' ||
@@ -626,6 +877,7 @@ export function ReloadedButton(props: ReloadedButtonProps) {
       type="button"
       className={classes}
       data-testid={testId}
+      data-start={dataStart ? 'true' : undefined}
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
       disabled={disabled}

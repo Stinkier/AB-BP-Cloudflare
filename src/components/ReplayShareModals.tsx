@@ -241,15 +241,6 @@ export function SaveReplayModal({
             </button>
             <h2>Save Replay</h2>
           </div>
-          <button
-            type="button"
-            className="match-menu-close"
-            data-testid="btn-save-replay-close"
-            aria-label="Close Save Replay dialog"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
         </div>
 
         <pre
@@ -307,6 +298,15 @@ export function SaveReplayModal({
             onClick={() => void handleCopyLink()}
           >
             {copiedLink ? 'Copied!' : 'Copy link'}
+          </button>
+
+          <button
+            type="button"
+            className="match-menu-btn is-secondary"
+            data-testid="btn-save-replay-close"
+            onClick={handleClose}
+          >
+            Close
           </button>
         </div>
       </div>
@@ -403,15 +403,6 @@ export function LoadReplayModal({
       <div className="match-menu-box load-replay-modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="match-menu-head">
           <h2>Load Replay</h2>
-          <button
-            type="button"
-            className="match-menu-close"
-            data-testid="btn-load-replay-close"
-            aria-label="Close Load Replay dialog"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
         </div>
 
         <p className="load-replay-help">
@@ -485,6 +476,14 @@ export function LoadReplayModal({
             }}
           >
             Watch Replay
+          </button>
+          <button
+            type="button"
+            className="match-menu-btn is-secondary"
+            data-testid="btn-load-replay-close"
+            onClick={handleClose}
+          >
+            Close
           </button>
         </div>
       </div>

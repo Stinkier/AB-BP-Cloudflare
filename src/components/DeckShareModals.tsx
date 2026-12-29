@@ -246,14 +246,6 @@ export function DeckShareModal({
       <div className="share-modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="share-modal-head">
           <h2 className="share-modal-title">Share Deck</h2>
-          <button
-            type="button"
-            className="col-icon-close"
-            aria-label="Close share dialog"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
         </div>
 
         <div className="share-tabs" role="tablist">
@@ -603,6 +595,12 @@ export function DeckShareModal({
             </div>
           </div>
         )}
+
+        <div className="share-actions-row">
+          <button type="button" className="col-action-btn" onClick={handleClose}>
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -670,14 +668,6 @@ export function DeckImportModal({
       <div className="share-modal-box import-modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="share-modal-head">
           <h2 className="share-modal-title">Import Deck</h2>
-          <button
-            type="button"
-            className="col-icon-close"
-            aria-label="Close import dialog"
-            onClick={handleClose}
-          >
-            ✕
-          </button>
         </div>
 
         <p className="share-help">
@@ -745,6 +735,13 @@ export function DeckImportModal({
             }}
           >
             Open in Builder
+          </button>
+          <button
+            type="button"
+            className="col-action-btn"
+            onClick={handleClose}
+          >
+            Close
           </button>
         </div>
       </div>

@@ -43,7 +43,7 @@ import {
 } from '../utils/audio';
 import { BoosterPackCover } from './BoosterPackCover';
 import { PhysicalBoosterBox, ShowdownFivePackCluster } from './PackBundleVisuals';
-import { FullCard, MiniCard } from './CardVisuals';
+import { CardBack, FullCard, MiniCard } from './CardVisuals';
 import { ZoomModal } from './Modals';
 import { AudioIconButton } from './AudioControlsModal';
 import { PackBatchSummary } from './PackBatchSummary';
@@ -910,7 +910,10 @@ export function PackSimulatorPage({ visible, onClose, onOpenAudio }: PackSimulat
                       aria-hidden="true"
                     />
                     <div className="pack-sim-flip-card">
-                      <div className="pack-sim-full-card-frame">
+                      <div className="pack-sim-flip-face pack-sim-flip-back" aria-hidden="true">
+                        <CardBack side={lastRevealedCard.card.side} />
+                      </div>
+                      <div className="pack-sim-flip-face pack-sim-flip-front pack-sim-full-card-frame">
                         <FullCard card={lastRevealedCard.card} />
                       </div>
                     </div>
@@ -946,34 +949,31 @@ export function PackSimulatorPage({ visible, onClose, onOpenAudio }: PackSimulat
                     <div className="pack-sim-stack-visual">
                       {Array.from({ length: Math.min(4, remainingCount - 1) }).map((_, i) => {
                         const layerCard = currentPack.cards[revealedCount + 1 + i];
-                        const layerSideCls =
-                          layerCard?.card.side === 'P' ? 'is-pig-back' : 'is-bird-back';
+                        const layerSide = layerCard?.card.side === 'P' ? 'P' : 'B';
                         return (
                           <div
                             key={i}
-                            className={`pack-sim-stack-layer ${layerSideCls}`}
+                            className="pack-sim-stack-layer"
                             style={{
                               transform: `translate(${-(i + 1) * 3}px, ${(i + 1) * 3.5}px)`,
                               zIndex: 4 - i,
                             }}
                             aria-hidden="true"
-                          />
+                          >
+                            <CardBack side={layerSide} />
+                          </div>
                         );
                       })}
                       <div
                         className={`pack-sim-card-back ${
-                          nextCardToReveal?.card.side === 'P' ? 'is-pig-back' : 'is-bird-back'
-                        } ${isNextGuaranteedRare ? 'is-guaranteed-rare-glow' : ''}`}
+                          isNextGuaranteedRare ? 'is-guaranteed-rare-glow' : ''
+                        }`.trim()}
                       >
-                        <div className="pack-sim-card-back-inner">
-                          <span className="pack-sim-back-brand">AB &amp; BP</span>
-                          <span className="pack-sim-back-sub">
-                            {isNextGuaranteedRare
-                              ? 'RARE+'
-                              : currentPack.mode === 'digital'
-                                ? 'SHOWDOWN'
-                                : 'TABLETOP'}
-                          </span>
+                        <CardBack side={nextCardToReveal?.card.side === 'P' ? 'P' : 'B'} />
+                        <div className="pack-sim-card-back-overlay" aria-hidden="true">
+                          {isNextGuaranteedRare && (
+                            <span className="pack-sim-back-sub is-rare-plus">RARE+</span>
+                          )}
                           <span className="pack-sim-back-cta">Tap to Flip</span>
                         </div>
                       </div>

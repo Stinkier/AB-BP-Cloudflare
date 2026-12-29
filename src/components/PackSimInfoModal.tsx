@@ -164,14 +164,6 @@ export function PackSimInfoModal({
       <div className="draft-info-box pack-sim-info-box" onClick={(e) => e.stopPropagation()}>
         <div className="draft-info-head">
           <h2>Odds &amp; Info</h2>
-          <button
-            type="button"
-            className="col-icon-close"
-            aria-label="Close odds and info dialog"
-            onClick={close}
-          >
-            ✕
-          </button>
         </div>
 
         <div className="draft-info-body">
@@ -215,7 +207,7 @@ export function PackSimInfoModal({
         </div>
 
         <button type="button" className="draft-action-btn is-primary" onClick={close}>
-          Got it
+          Close
         </button>
       </div>
     </div>

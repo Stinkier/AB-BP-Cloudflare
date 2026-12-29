@@ -1,4 +1,5 @@
 import { COLLECTIBLE_CARD_KEYS, publicCards, type CardType, type PublicCard, type Rarity, type Side } from './cards';
+import { DEFAULT_EXPANSION_YEAR, getExpansionYear } from './expansionYears';
 import {
   V4_PREVIEW_NEW_CARDS,
   V4_PREVIEW_OVERRIDES,
@@ -86,6 +87,7 @@ export interface CardFilterState {
   types: CardType[];
   rarities: Rarity[];
   costs: number[];
+  sets?: string[];
 }
 
 export type DeckGridSlot =
@@ -541,13 +543,15 @@ export function filterCollectionCards(
   const typeSet = filters.types.length > 0 ? new Set(filters.types) : null;
   const raritySet = filters.rarities.length > 0 ? new Set(filters.rarities) : null;
   const costSet = filters.costs.length > 0 ? new Set(filters.costs) : null;
+  const yearSet = filters.sets && filters.sets.length > 0 ? new Set(filters.sets) : null;
 
   return Object.entries(cardMap)
     .map(([key, card]) => ({ key, card }))
-    .filter(({ card }) => {
+    .filter(({ key, card }) => {
       if (!card || card.token || card.side !== side) return false;
       if (typeSet && !typeSet.has(card.type)) return false;
       if (raritySet && !raritySet.has(card.rarity)) return false;
+      if (yearSet && !yearSet.has(card.expansionYear || getExpansionYear(card, key) || DEFAULT_EXPANSION_YEAR)) return false;
       if (costSet) {
         const effectiveCost = Math.max(0, Math.min(9, card.cost));
         if (!costSet.has(effectiveCost)) return false;

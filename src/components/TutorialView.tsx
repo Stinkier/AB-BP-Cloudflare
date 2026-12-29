@@ -19,6 +19,7 @@ import {
 import { MatchMenuModal, useAnimSpeed } from './AudioControlsModal';
 import { CoinFlipOverlay } from './CoinFlipOverlay';
 import { ZoomModal } from './Modals';
+import { SpriteActionButton } from './SpriteActionButton';
 import {
   buildCyanNotchPath,
   computeNotifCutoutMetrics,
@@ -217,6 +218,7 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
   const [zoomCardKey, setZoomCardKey] = useState<string | null>(null);
   const [pileModal, setPileModal] = useState<{ owner: 'me' | 'opp'; pile: 'discard' | 'deck' } | null>(null);
   const [endResult, setEndResult] = useState<'win' | 'loss' | null>(null);
+  const [endDismissed, setEndDismissed] = useState(false);
 
   // Cyan notification box bottom-left cutout metrics
   const notifShellRef = useRef<HTMLDivElement | null>(null);
@@ -1304,6 +1306,7 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
       const clamped = Math.max(1, Math.min(4, lvl));
       setLevel(clamped);
       setEndResult(null);
+      setEndDismissed(false);
       setSettingsOpen(false);
       setZoomCardKey(null);
       setPileModal(null);
@@ -1797,14 +1800,15 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
                     >
                       <FullCard card={card} />
                     </div>
-                    <button
-                      type="button"
-                      className="refresh-btn"
+                    <SpriteActionButton
+                      src="/btn-swap-ab2.png"
+                      label="Swap card"
+                      testId={`btn-tut-swap-${idx}`}
+                      className="mulligan-swap-sprite-btn"
+                      tooltipPlacement="bottom"
+                      disabled={!canShowSwap}
                       onClick={() => handleSwapClick(idx)}
-                      aria-label={canShowSwap ? `Swap ${card.name}` : `Keep ${card.name}`}
-                    >
-                      {canShowSwap ? '🔄 Swap' : '✓ Keep'}
-                    </button>
+                    />
                   </div>
                 );
               })}
@@ -2050,17 +2054,6 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
                 {pileModal.owner === 'me' ? '🐦 Your' : '🐷 Opponent'}{' '}
                 {pileModal.pile === 'deck' ? 'Deck & Piles' : 'Discard Pile'}
               </h3>
-              <button
-                type="button"
-                className="modal-x"
-                aria-label="Close"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setPileModal(null);
-                }}
-              >
-                ✕
-              </button>
             </div>
             <div className="pile-stats-row">
               <div className="pile-stat-box">
@@ -2098,43 +2091,110 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
                 })
               )}
             </div>
+            <button
+              type="button"
+              className="pile-modal-close-btn"
+              onClick={() => {
+                playUiPopupLeave();
+                setPileModal(null);
+              }}
+            >
+              Close
+            </button>
           </div>
         </div>
       )}
 
-      {/* Tutorial Complete Modal — Levels 1–3 show "Next level" + "Back to Menu"; Level 4 shows "Back to Menu" only */}
-      {endResult && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="tutorial-end-modal">
-          <div className="match-menu-box tut-end-box">
-            <h2 className={endResult === 'win' ? 'tut-end-win' : 'tut-end-loss'}>
-              {endResult === 'win' ? winCopy.title : 'Defeat!'}
-            </h2>
-            <p className="tut-end-copy">
-              {endResult === 'win' ? winCopy.body : 'Return to the menu to try again whenever you like.'}
-            </p>
-            <div className="match-menu-actions">
-              {endResult === 'win' && winCopy.showNext && (
-                <button
-                  type="button"
-                  className="match-menu-btn is-primary"
+      {/* Tutorial Complete Overlay — Angry Birds Classic black vertical bar */}
+      {endResult && endDismissed && (
+        <SpriteActionButton
+          src="/btn-inspect-clean.png"
+          label="Show Results"
+          testId="btn-tut-show-results"
+          className="classic-end-return-btn"
+          tooltipPlacement="left"
+          onClick={() => {
+            playUiTabSelect();
+            setEndDismissed(false);
+          }}
+        />
+      )}
+      {endResult && !endDismissed && (
+        <div
+          className="classic-end-backdrop"
+          role="dialog"
+          aria-modal="true"
+          data-testid="tutorial-end-modal"
+        >
+          <div className="classic-end-bar">
+            <SpriteActionButton
+              src="/btn-inspect-clean.png"
+              label="View Board"
+              testId="btn-tut-inspect-board"
+              className="classic-end-inspect-btn"
+              tooltipPlacement="bottom"
+              onClick={() => {
+                playUiTabSelect();
+                setEndDismissed(true);
+              }}
+            />
+
+            <div className="classic-end-header">
+              <h2 className="classic-end-title">
+                {endResult === 'win' ? 'BIRDS WIN!' : 'PIGS WIN!'}
+              </h2>
+              {endResult === 'win' && winCopy.title && (
+                <p className="classic-end-sub">{winCopy.title}</p>
+              )}
+            </div>
+
+            <div className="classic-end-hero">
+              <img
+                src={endResult === 'win' ? '/Red%20Cheering.webp' : '/Pig%20cheering.webp'}
+                alt={endResult === 'win' ? 'Red cheering' : 'Pig cheering'}
+                className="classic-end-sprite"
+                draggable={false}
+              />
+            </div>
+
+            <div className="classic-end-footer">
+              <div className="classic-end-actions">
+                <SpriteActionButton
+                  src="/btn-menu.png"
+                  label="Menu"
+                  testId="btn-tut-menu"
+                  className="classic-end-action-btn"
+                  tooltipPlacement="top"
+                  onClick={() => {
+                    playUiPopupLeave();
+                    onExit();
+                  }}
+                />
+                <SpriteActionButton
+                  src="/btn-restart.png"
+                  label="Restart"
+                  testId="btn-tut-restart"
+                  className="classic-end-action-btn"
+                  tooltipPlacement="top"
                   onClick={() => {
                     playUiTabSelect();
-                    initLevel(level + 1);
+                    initLevel(level);
                   }}
-                >
-                  Next level
-                </button>
-              )}
-              <button
-                type="button"
-                className={`match-menu-btn ${winCopy.showNext ? 'is-secondary' : 'is-primary'}`}
-                onClick={() => {
-                  playUiPopupLeave();
-                  onExit();
-                }}
-              >
-                Back to Menu
-              </button>
+                />
+                {endResult === 'win' && winCopy.showNext && (
+                  <SpriteActionButton
+                    src="/assets/aistudio/btn-next_235e5253.png"
+                    label="Next level"
+                    testId="btn-tut-next-level"
+                    className="classic-end-action-btn"
+                    tooltipPlacement="top"
+                    onClick={() => {
+                      playUiTabSelect();
+                      initLevel(level + 1);
+                    }}
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -835,3 +835,88 @@ export function AnchoredTrickOverlay({
     </div>
   );
 }
+
+/* ============================================================================
+   6. WARD DISCARD OVERLAY (Ward—discard a card.)
+   ============================================================================ */
+export function WardDiscardOverlay({
+  pending,
+  cards,
+  onChoose,
+  onCancel,
+}: {
+  pending: PendingMine;
+  cards: Record<string, PublicCard>;
+  onChoose: (key: string) => void;
+  onCancel?: () => void;
+}) {
+  const ui = pending.ui;
+  const cardItems = ui?.cards || [];
+
+  useEffect(() => {
+    if (ui?.kind === 'wardDiscard') {
+      playUiPopupEnter();
+    }
+  }, [ui?.kind, cardItems.length]);
+
+  if (!ui || ui.kind !== 'wardDiscard' || cardItems.length === 0) return null;
+
+  const title = ui.title || pending.prompt || 'Ward Cost: Discard 1 card';
+  const subtitle = ui.subtitle || 'Select a card from your hand to pay the Ward cost.';
+  const canCancel = Boolean(ui.canCancel && onCancel);
+
+  return (
+    <div
+      className="choice-overlay-scrim ward-discard-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      data-testid="ward-discard-overlay"
+    >
+      <div className="ward-discard-stage">
+        <div className="choice-header-box is-ward-header" data-testid="ward-discard-header">
+          <div className="ward-discard-title">{title}</div>
+          <div className="ward-discard-subtitle">{subtitle}</div>
+        </div>
+        <div
+          className={`ward-discard-grid count-${Math.min(cardItems.length, 4)}`}
+          data-testid="ward-discard-grid"
+        >
+          {cardItems.map((ci) => {
+            const card = cards[ci.key];
+            if (!card) return null;
+            const optKey = ci.optionKey || `c:${ci.uid}`;
+            return (
+              <button
+                key={ci.uid}
+                type="button"
+                className="ward-discard-card-btn"
+                data-testid={`ward-discard-card-${ci.uid}`}
+                aria-label={`Discard ${card.name} to pay Ward cost`}
+                onClick={() => {
+                  playUiTabSelect();
+                  onChoose(optKey);
+                }}
+              >
+                <FullCard card={card} />
+              </button>
+            );
+          })}
+        </div>
+        {canCancel && (
+          <button
+            type="button"
+            className="choice-action-btn is-cancel is-wide"
+            data-testid="ward-discard-cancel-btn"
+            onClick={() => {
+              playUiDismiss();
+              onCancel!();
+            }}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

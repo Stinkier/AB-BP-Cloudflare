@@ -65,6 +65,38 @@ test('getCardGlossaryItems matches exact user definitions and side-aware traits'
     getCardGlossaryItems(birdRepel).find((it) => it.id === 'trait:repel')?.description,
     'On the round this is played, enemy Pigs cannot enter this lane unless no other lanes are available.'
   );
+
+  // Bubble, Lifesteal (dynamic Nest/Castle), and Ward exact descriptions
+  assert.equal(
+    getCardGlossaryItems(PUB.red, { traits: ['bubble'] }).find((it) => it.id === 'trait:bubble')?.description,
+    'The next time this would take damage, ignore it and remove Bubble.'
+  );
+  assert.equal(
+    getCardGlossaryItems(PUB.red, { traits: ['lifesteal'] }).find((it) => it.id === 'trait:lifesteal')?.description,
+    'When this deals damage, give your Nest that much Hp (up to its starting Hp).'
+  );
+  const pigCard = Object.values(PUB).find((c) => c.side === 'P' && c.type === 'unit');
+  assert.ok(pigCard);
+  assert.equal(
+    getCardGlossaryItems(pigCard, { traits: ['lifesteal'] }).find((it) => it.id === 'trait:lifesteal')?.description,
+    'When this deals damage, give your Castle that much Hp (up to its starting Hp).'
+  );
+  assert.equal(
+    getCardGlossaryItems(PUB.red, { traits: ['ward'] }).find((it) => it.id === 'trait:ward')?.description,
+    'Your opponent must pay the listed cost to target this with Tricks or Purple on-play abilities.'
+  );
+  assert.equal(
+    getCardGlossaryItems(PUB.red, { traits: ['ward'] }).find((it) => it.id === 'trait:ward')?.wardBadge,
+    'special'
+  );
+  const wardOneCard = { ...PUB.red, traits: ['ward' as const], ward: { kind: 'resource' as const, amount: 1 } };
+  const wardOneItem = getCardGlossaryItems(wardOneCard).find((it) => it.id === 'trait:ward');
+  assert.equal(wardOneItem?.label, 'Ward 1');
+  assert.equal(wardOneItem?.wardBadge, '1');
+  assert.equal(
+    wardOneItem?.description,
+    'Your opponent must pay 1 extra egg/snout to target this with Tricks or Purple on-play abilities.'
+  );
 });
 
 test('getCardGlossaryItems covers triggers & keywords and omits Use:, Charges, Countdown', () => {

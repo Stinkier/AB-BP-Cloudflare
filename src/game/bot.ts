@@ -992,8 +992,10 @@ interface SearchNode {
 }
 
 function stateSignature(st: SimState): string {
-  const b = st.lanes.B.map((u) => (u ? `${u.key}:${u.rawAtk}:${u.rawHp}:${u.tmpAtk}:${u.pierce ? 1 : 0}:${u.bubble ? 1 : 0}` : '_')).join(',');
-  const p = st.lanes.P.map((u) => (u ? `${u.key}:${u.rawAtk}:${u.rawHp}:${u.tmpAtk}:${u.pierce ? 1 : 0}:${u.bubble ? 1 : 0}` : '_')).join(',');
+  const encW = (w?: { kind: string; amount?: number; count?: number } | null) =>
+    !w ? '' : w.kind === 'resource' ? `wr${w.amount}` : w.kind === 'baseDmg' ? `wb${w.amount}` : w.kind === 'discard' ? `wd${w.count}` : 'wx';
+  const b = st.lanes.B.map((u) => (u ? `${u.key}:${u.rawAtk}:${u.rawHp}:${u.tmpAtk}:${u.pierce ? 1 : 0}:${u.bubble ? 1 : 0}:${encW(u.ward)}` : '_')).join(',');
+  const p = st.lanes.P.map((u) => (u ? `${u.key}:${u.rawAtk}:${u.rawHp}:${u.tmpAtk}:${u.pierce ? 1 : 0}:${u.bubble ? 1 : 0}:${encW(u.ward)}` : '_')).join(',');
   const sb = st.sigils.B.map((s) => (s ? `${s.key}:${s.cd}:${s.canUseNow ? 1 : 0}` : '_')).join(',');
   const sp = st.sigils.P.map((s) => (s ? `${s.key}:${s.cd}:${s.canUseNow ? 1 : 0}` : '_')).join(',');
   return `${st.hp.B}|${st.hp.P}|${st.eggs[st.me]}|${b}|${p}|${sb}|${sp}|${st.myHand.length}|${st.extraDraws[st.me]}`;
@@ -1390,6 +1392,27 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
   const baseSt = simFromView(v);
   const combatStartLane = inferCombatStartLane(v);
 
+  // Ward Discard cost overlay: discard the lowest-value / most off-curve card in hand
+  if (v.pending.ui?.kind === 'wardDiscard') {
+    const cards = activeCards(v);
+    let worst = opts[0];
+    let worstVal = Infinity;
+    for (const o of opts) {
+      const def = o.cardKey ? cards[o.cardKey] : undefined;
+      if (!def) continue;
+      const offCurve = Math.max(0, def.cost - (v.eggs + 2)) * 1.4;
+      const dupBonus = opts.filter((x) => x.cardKey === o.cardKey).length >= 2 ? 0.8 : 0;
+      const rarityVal = def.rarity === 'L' ? 2.4 : def.rarity === 'R' ? 0.9 : 0;
+      const bodyVal = def.type === 'unit' ? (def.atk ?? 0) * 0.7 + (def.hp ?? 0) * 0.5 : 1.5;
+      const cardScore = def.cost * 0.9 + bodyVal + rarityVal - offCurve - dupBonus;
+      if (cardScore < worstVal) {
+        worstVal = cardScore;
+        worst = o;
+      }
+    }
+    return { type: 'choose', key: worst.key };
+  }
+
   // 0. Choice prompts (modal choices, King smack XXL spend X, optional spend, sigil +/-1, Probe Droid, Thunderbird, Recruit)
   const choiceOpts = opts.filter((o) => o.kind === 'choice');
   if (choiceOpts.length > 0) {
@@ -1662,7 +1685,11 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
 
   // 3. Target choice prompt (damage, siphon, buff, debuff, stun, recall, destroy, heal, swap, trait)
   const siphonMatch = prompt.match(/siphon\s+(\d+)/i);
-  const dmgMatch = prompt.match(/for\s+(\d+)\s+damage/i) || prompt.match(/deal\s+(\d+)\s+damage/i);
+  const dmgMatch =
+    prompt.match(/for\s+-?(\d+)\s+(?:damage|hp)/i) ||
+    prompt.match(/deal\s+(\d+)\s+damage/i) ||
+    prompt.match(/from\s+-(\d+)\s+hp/i);
+  const isEverythingElse = /everything else/i.test(prompt);
   const buffMatch = prompt.match(/\+(\d+)\|\+(\d+)/);
   const atkOnlyBuff = prompt.match(/\+(\d+)\s*Atk/i);
   const hpOnlyBuff = prompt.match(/\+(\d+)\s*Hp/i);
@@ -1676,15 +1703,48 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
   let bestOpt = opts[0];
   let bestScore = -1e9;
 
+  const skipOpt = opts.find((o) => o.key === 'skip:ability' || o.key === 'skip:chain');
+  if (skipOpt) {
+    const skipScore = evalPendingOutcome(cloneSim(baseSt), v, combatStartLane, profile);
+    bestOpt = skipOpt;
+    bestScore = skipScore;
+  }
+
   for (const opt of opts) {
+    if (opt.key === 'skip:ability' || opt.key === 'skip:chain') continue;
     const st = cloneSim(baseSt);
     const parts = opt.key.split(':');
     let wardPenalty = 0;
-    if (opt.wardCostLabel) {
+    if (opt.wardSpec) {
+      if (opt.wardSpec.kind === 'resource') {
+        wardPenalty = opt.wardSpec.amount * (baseSt.eggs[baseSt.me] >= opt.wardSpec.amount + 2 ? 1.15 : 1.55);
+      } else if (opt.wardSpec.kind === 'discard') {
+        wardPenalty = opt.wardSpec.count * (baseSt.myHand.length >= 4 ? 2.4 : 3.6);
+      } else if (opt.wardSpec.kind === 'baseDmg') {
+        wardPenalty = opt.wardSpec.amount * (baseSt.hp[baseSt.me] <= 8 ? 2.1 : 0.9);
+      } else if (opt.wardSpec.kind === 'destroyOwn') {
+        wardPenalty = (opt.wardSpec.count ?? 1) * 3.8;
+      }
+    } else if (opt.wardCostLabel) {
       const mNum = opt.wardCostLabel.match(/Ward\s+(\d+)/i);
       wardPenalty = mNum ? parseInt(mNum[1], 10) * 1.35 : 2.6;
     }
-    if (isAllaka) {
+    if (isEverythingElse && dmgMatch) {
+      const amt = parseInt(dmgMatch[1], 10);
+      for (const s of ['B', 'P'] as Side[]) {
+        for (let lane = 1; lane <= RULES.LANES; lane++) {
+          if (`u:${s}:${lane}` !== opt.key && st.lanes[s][lane - 1]) {
+            simDamageUnit(st, s, lane, amt);
+          }
+        }
+        if (`b:${s}` !== opt.key) {
+          simDamageBase(st, s, amt);
+        }
+      }
+      if (st.hp[st.opp] <= 0 && st.hp[st.me] > 0) st.winner = st.me;
+      else if (st.hp[st.me] <= 0 && st.hp[st.opp] > 0) st.winner = st.opp;
+      else simCheckDeaths(st, combatStartLane > 1 ? combatStartLane - 1 : 0);
+    } else if (isAllaka) {
       if (parts[0] === 'u') simDamageUnit(st, parts[1] as Side, +parts[2], 2);
       simDamageBase(st, st.opp, 2);
       if (st.hp[st.opp] <= 0) st.winner = st.me;
@@ -1767,14 +1827,18 @@ function choosePendingAction(v: PlayerView, profile?: BotDeckProfile): ActionInp
         const u = baseSt.lanes[v.side][opt.lane - 1];
         s = 2 + (u ? simEffAtk(baseSt, v.side, u) + simEffHp(baseSt, v.side, u) : 0);
       }
-      if (s - wardPenalty > bestScore) {
-        bestScore = s - wardPenalty;
+      const lethalPenalty = opt.wardLethal ? 10000 : 0;
+      if (s - wardPenalty - lethalPenalty > bestScore) {
+        bestScore = s - wardPenalty - lethalPenalty;
         bestOpt = opt;
       }
       continue;
     }
 
-    const score = evalPendingOutcome(st, v, combatStartLane, profile) - wardPenalty;
+    const winsNow = st.winner === st.me || st.hp[st.opp] <= 0;
+    const lethalPenalty = opt.wardLethal && !winsNow ? 10000 : 0;
+    const effectivePenalty = winsNow ? 0 : wardPenalty;
+    const score = evalPendingOutcome(st, v, combatStartLane, profile) - effectivePenalty - lethalPenalty;
     if (score > bestScore) {
       bestScore = score;
       bestOpt = opt;

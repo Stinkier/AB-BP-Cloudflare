@@ -1201,7 +1201,7 @@ test('Tusken Raider (reworked 3|3) can be played in any legal lane and gains +2|
   assert.equal(S4.players.P.lanes[1], null, 'Died in combat and did not survive');
 });
 
-test('Magnet grants +1 snout this round only and keeps turn active', () => {
+test('Magnet grants +1 snout and keeps turn active', () => {
   const S = mk(3, 'P');
   const mag = give(S, 'P', 'magnet');
   assert.equal(S.eggs.P, 3);

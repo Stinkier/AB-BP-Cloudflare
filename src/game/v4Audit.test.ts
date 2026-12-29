@@ -37,7 +37,7 @@ function makeDeterministicRng(seed = 1337): () => number {
 
 test('Audit 1: V4_PREVIEW_OVERRIDES catalog integrity and untouched Live V3 CARDS', () => {
   const overrideEntries = Object.entries(V4_PREVIEW_OVERRIDES);
-  assert.equal(overrideEntries.length, 153, 'expected exactly 153 V4 override entries after cleanup');
+  assert.equal(overrideEntries.length, 157, 'expected exactly 157 V4 override entries after cleanup');
 
   const liveCatalogSnapshot = structuredClone(CARDS);
   const liveActive = getActiveCatalog(false);

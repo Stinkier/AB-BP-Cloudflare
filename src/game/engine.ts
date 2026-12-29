@@ -221,6 +221,28 @@ export interface PendingOption {
   cardKey?: string;
   label: string;
   wardCostLabel?: string;
+  wardSpec?: WardSpec;
+  wardBadgeText?: string;
+  wardTargetUid?: number;
+  wardLethal?: boolean;
+}
+
+export interface DisabledWardTarget {
+  key: string;
+  kind: 'unit' | 'base';
+  side: Side;
+  lane?: number;
+  label: string;
+  badge: string;
+  spec: WardSpec;
+}
+
+export interface WardTargetMeta {
+  spec: WardSpec;
+  label: string;
+  badge: string;
+  affordable: boolean;
+  lethal: boolean;
 }
 
 export interface SplitCardOption {
@@ -246,6 +268,7 @@ export interface PendingUiSpec {
     | 'deckPeekView'
     | 'deckReorder'
     | 'discardPick'
+    | 'wardDiscard'
     | 'spendX'
     | 'yesNo'
     | 'anchoredChoice'
@@ -269,6 +292,7 @@ export interface PendingUiSpec {
   discardOwner?: Side;
   anchor?: { kind: 'unit' | 'sigil'; side: Side; laneOrSlot: number };
   allowBottom?: boolean;
+  disabledWardTargets?: DisabledWardTarget[];
 }
 
 export interface PendingPrompt {
@@ -306,6 +330,7 @@ export interface GameEvent {
     | 'roundStart'
     | 'questProgress'
     | 'bubblePop'
+    | 'wardPaid'
     | 'handCost';
   side?: Side;
   lane?: number;
@@ -353,6 +378,7 @@ export interface GameEvent {
   vanished?: boolean;
   reveal?: boolean;
   cd?: number;
+  targetKey?: string;
   handCosts?: Record<number, number>;
 }
 
@@ -561,6 +587,8 @@ export interface HandCardView {
   sigilSlots: number[] | null;
   targets: string[] | null;
   targetWardCosts?: Record<string, string>;
+  targetWardMeta?: Record<string, WardTargetMeta>;
+  disabledWardTargets?: Record<string, DisabledWardTarget>;
   castAnywhere: boolean;
 }
 
@@ -591,6 +619,11 @@ export interface PlayerView {
   maxEggs: number;
   peakEggsThisRound?: number;
   playedFromHandThisRound?: number;
+  playedThisRound?: number;
+  unspentLastRound?: number;
+  allyDestroyedRecent?: boolean;
+  allyDestroyedLastRound?: boolean;
+  oppBaseDmgLastRound?: boolean;
   mull: { done: boolean; oppDone: boolean; max: number; used: number } | null;
   reactOk: boolean | null;
   reactStarted: boolean;
@@ -1668,6 +1701,190 @@ function roundPeakEggs(S: GameState, side: Side): number {
   return Math.max(S.peakEggsThisRound?.[side] ?? 0, S.maxEggs[side], S.eggs[side]);
 }
 
+function isSurgeCondMet(peakEggs: number, minResources: number): boolean {
+  return peakEggs >= minResources;
+}
+
+function isScoutCondMet(priorPlayedFromHand: number): boolean {
+  return priorPlayedFromHand === 0;
+}
+
+function isChainCondMet(priorPlayedFromHand: number, minCards: number): boolean {
+  return priorPlayedFromHand >= Math.max(1, minCards);
+}
+
+function isAllyDestroyedRecent(S: GameState, side: Side): boolean {
+  const dr = S.destroyedRound?.[side] ?? 0;
+  return dr > 0 && dr >= S.round - 1;
+}
+
+function isOppBaseDmgLastRound(S: GameState, side: Side): boolean {
+  const opp = other(side);
+  return Boolean(S.baseDmgLastRound?.[opp] || (S.baseDmgRound?.[opp] === S.round - 1 && S.round > 1));
+}
+
+type HandCondView = Pick<
+  PlayerView,
+  | 'eggs'
+  | 'maxEggs'
+  | 'round'
+  | 'peakEggsThisRound'
+  | 'playedFromHandThisRound'
+  | 'playedThisRound'
+  | 'unspentLastRound'
+  | 'allyDestroyedRecent'
+  | 'allyDestroyedLastRound'
+  | 'oppBaseDmgLastRound'
+  | 'isV4Preview'
+  | 'me'
+>;
+
+function isCondSelfCostModMet(
+  view: HandCondView,
+  kind: NonNullable<CardDef['selfCostMod']>['kind']
+): boolean {
+  switch (kind) {
+    case 'allyDestroyedLastRound0':
+      return Boolean(view.allyDestroyedLastRound);
+    case 'noAllies0':
+      return view.me.lanes.every((u) => !u);
+    case 'min2Allies0':
+      return view.me.lanes.filter(Boolean).length >= 2;
+    case 'min8Hand1':
+      return view.me.hand.length >= 8;
+    case 'oppBaseDmgLastRound':
+      return Boolean(view.oppBaseDmgLastRound);
+    case 'ownBaseHpLe10':
+      return view.me.hp <= 10;
+    default:
+      return false;
+  }
+}
+
+function evalPrePlayCond(
+  view: HandCondView,
+  cond: ConditionKind,
+  condVal: number | undefined,
+  cardCost?: number
+): boolean | null {
+  const peak = Math.max(view.peakEggsThisRound ?? 0, view.maxEggs, view.eggs);
+  const priorPlayed = view.playedFromHandThisRound ?? 0;
+  switch (cond) {
+    case 'surgePeak':
+      return isSurgeCondMet(peak, condVal ?? 0);
+    case 'scout':
+      return isScoutCondMet(priorPlayed);
+    case 'chain':
+      return isChainCondMet(priorPlayed, condVal ?? 1);
+    case 'minEggs':
+      return view.maxEggs >= (condVal ?? 0);
+    case 'hasSigil':
+      return view.me.sigils.some(Boolean);
+    case 'noOtherAllies':
+      // Played from hand means the unit is not on the board yet, so all current allies are "other".
+      return view.me.lanes.every((u) => !u);
+    case 'hasOwnUnit':
+      return view.me.lanes.some(Boolean);
+    case 'allyMinAtk':
+      return view.me.lanes.some((u) => !!u && u.atk >= (condVal ?? 0));
+    case 'baseHpMax':
+      return view.me.hp <= (condVal ?? 0);
+    case 'deckMax':
+      return view.me.deck <= (condVal ?? 0);
+    case 'evenRound':
+      return view.round > 0 && view.round % 2 === 0;
+    case 'emptyHand':
+      return view.me.hand.length === 1;
+    case 'noEggsLeft':
+      return cardCost != null ? view.eggs - cardCost === 0 : null;
+    case 'notFirstCard':
+      // S.playedThisRound increments when this card is played before evalCondition checks >= 2.
+      return (view.playedThisRound ?? 0) >= 1;
+    case 'unspentLastRound':
+      return (view.unspentLastRound ?? 0) > 0;
+    case 'allyDestroyedRecent':
+      return Boolean(view.allyDestroyedRecent);
+    // Post-placement, target-dependent, and from-hand self-damage checks are excluded from the hand fire aura.
+    case 'leftmostLane':
+    case 'rightmostLane':
+    case 'noEnemyInLane':
+    case 'enemyInLane':
+    case 'sameLaneTrigger':
+    case 'adjacentLaneTrigger':
+    case 'playedUnitMaxAtk':
+    case 'fromHand':
+      return null;
+  }
+}
+
+function isKeywordTaskSatisfied(
+  view: HandCondView,
+  task: TaskSpec,
+  cardCost?: number
+): boolean {
+  if (task.cond) {
+    return evalPrePlayCond(view, task.cond, task.condVal, cardCost) === true;
+  }
+  return true;
+}
+
+function hasSatisfiedCondInPlayTask(
+  view: HandCondView,
+  task: TaskSpec,
+  cardCost?: number
+): boolean {
+  if (task.cond && evalPrePlayCond(view, task.cond, task.condVal, cardCost) === true) {
+    return true;
+  }
+  if (task.destroyIfCond && evalPrePlayCond(view, task.destroyIfCond, task.destroyIfCondVal, cardCost) === true) {
+    return true;
+  }
+  if (task.t === 'winIfEmptyDeck' && view.me.deck === 0) {
+    return true;
+  }
+  if (task.then?.some((sub) => hasSatisfiedCondInPlayTask(view, sub, cardCost))) return true;
+  if (task.elseTask && hasSatisfiedCondInPlayTask(view, task.elseTask, cardCost)) return true;
+  if (task.choices?.some((c) => hasSatisfiedCondInPlayTask(view, c.task, cardCost))) return true;
+  return false;
+}
+
+/**
+ * Pure read-only UI check reusing the engine's condition rules for ALL pre-play conditional effects:
+ * - Conditional deployment/cost modifiers (Witch, Ambush, Egg pigs, Old helmet pig, etc.)
+ * - Scout, Chain, and Surge (including nested ifs) across Units, Sigils, and Tricks
+ * - Conditional Play:/Trick effects (including destroyIfCond, winIfEmptyDeck, nested then/elseTask/choices, e.g. Pirate, Toy Slingshot)
+ * Explicitly excludes Boost, unconditional Play:, ongoing conditional while-effects (condSelfAtk like Poppy),
+ * linear scaling cost mods, and post-placement/from-hand checks (Pigtrooper, Snowtrooper, Scary Matilda).
+ */
+export function isHandCondPlayActive(
+  view: HandCondView,
+  cardKey: string,
+  cardCost?: number
+): boolean {
+  const def = getActiveCard(cardKey, Boolean(view.isV4Preview));
+  if (!def) return false;
+  const peak = Math.max(view.peakEggsThisRound ?? 0, view.maxEggs, view.eggs);
+  const priorPlayed = view.playedFromHandThisRound ?? 0;
+
+  if (def.selfCostMod && isCondSelfCostModMet(view, def.selfCostMod.kind)) {
+    return true;
+  }
+  if (def.surge && isSurgeCondMet(peak, def.surge.minResources) && isKeywordTaskSatisfied(view, def.surge.task, cardCost)) {
+    return true;
+  }
+  if (def.scout && isScoutCondMet(priorPlayed) && isKeywordTaskSatisfied(view, def.scout, cardCost)) {
+    return true;
+  }
+  const chainSpec = normalizeChainSpec(def.chain);
+  if (chainSpec && isChainCondMet(priorPlayed, chainSpec.minCards) && isKeywordTaskSatisfied(view, chainSpec.task, cardCost)) {
+    return true;
+  }
+  if (def.play && hasSatisfiedCondInPlayTask(view, def.play, cardCost)) {
+    return true;
+  }
+  return false;
+}
+
 function getStartHp(P: PlayerState): number {
   return P.startHp ?? RULES.BASE_HP;
 }
@@ -1751,11 +1968,11 @@ function evalCondition(
     case 'minEggs':
       return S.maxEggs[side] >= (condVal ?? 0);
     case 'surgePeak':
-      return roundPeakEggs(S, side) >= (condVal ?? 0);
+      return isSurgeCondMet(roundPeakEggs(S, side), condVal ?? 0);
     case 'scout':
-      return (ctx.priorPlayedThisRound ?? (S.playedFromHandThisRound?.[side] ?? 0)) === 0;
+      return isScoutCondMet(ctx.priorPlayedThisRound ?? (S.playedFromHandThisRound?.[side] ?? 0));
     case 'chain':
-      return (ctx.priorPlayedThisRound ?? (S.playedFromHandThisRound?.[side] ?? 0)) >= Math.max(1, condVal ?? 1);
+      return isChainCondMet(ctx.priorPlayedThisRound ?? (S.playedFromHandThisRound?.[side] ?? 0), condVal ?? 1);
     case 'leftmostLane':
       return ctx.lane === leftmostLane(side);
     case 'rightmostLane':
@@ -1770,10 +1987,8 @@ function evalCondition(
       return S.players[side].hand.length === 0;
     case 'noEggsLeft':
       return S.eggs[side] === 0;
-    case 'allyDestroyedRecent': {
-      const dr = S.destroyedRound?.[side] ?? 0;
-      return dr > 0 && dr >= S.round - 1;
-    }
+    case 'allyDestroyedRecent':
+      return isAllyDestroyedRecent(S, side);
     case 'fromHand': {
       const u = ctx.lane ? S.players[side].lanes[ctx.lane - 1] : null;
       return !!(u && u.uid === ctx.uid && u.playedFromHand);
@@ -1787,6 +2002,10 @@ function evalCondition(
     case 'sameLaneTrigger': {
       const myLane = findUnitLane(S, side, ctx.uid, ctx.lane);
       return !!myLane && ctx.targetLane === myLane;
+    }
+    case 'adjacentLaneTrigger': {
+      const myLane = findUnitLane(S, side, ctx.uid, ctx.lane);
+      return !!myLane && ctx.targetLane != null && Math.abs(ctx.targetLane - myLane) === 1;
     }
     case 'playedUnitMaxAtk': {
       if (!ctx.targetSide || !ctx.targetLane) return false;
@@ -2288,7 +2507,7 @@ export function costOf(
         if (P.hand.length >= 8) c = 1;
         break;
       case 'oppBaseDmgLastRound':
-        if (S.baseDmgLastRound?.[opp] || (S.baseDmgRound?.[opp] === S.round - 1 && S.round > 1)) c -= d.selfCostMod.amount ?? 2;
+        if (isOppBaseDmgLastRound(S, side)) c -= d.selfCostMod.amount ?? 2;
         break;
       case 'ownBaseHpLe10':
         if (P.hp <= 10) c -= d.selfCostMod.amount ?? 3;
@@ -2976,7 +3195,12 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
     const reactTasks: Task[] = [];
     if (dmg > 0) {
       // Bad hair Chuck: when the Nest takes damage, give this +2 Atk
-      reactTasks.push(...collectBoardTriggers(S, 'onOwnBaseDamage', { onlySide: side }));
+      const ownBaseEntries = collectBoardTriggerEntries(S, 'onOwnBaseDamage', { onlySide: side });
+      if (S.deferPlayCostTriggers) {
+        S.deferPlayCostTriggers.push(...ownBaseEntries);
+      } else {
+        reactTasks.push(...sortTriggerEntries(ownBaseEntries, S.reverseCombatRound === S.round));
+      }
       if (opts?.attackerSide && (opts.attackerUid != null || opts.sourceLifesteal)) {
         applyLifestealBase(S, opts.attackerSide, opts.attackerUid, dmg, {
           sourceLifesteal: opts.sourceLifesteal,
@@ -4030,15 +4254,42 @@ function parseChoiceTarget(key: string): TrickTarget {
   if (parts[0] === 'b') return { kind: 'base', side: parts[1] as Side };
   return null;
 }
-function unitOption(S: GameState, side: Side, lane: number, wardCostLabel?: string): PendingOption {
+export function formatWardBoardBadge(ward: WardSpec, casterSide: Side): string {
+  if (ward.kind === 'resource') {
+    return `+${ward.amount} ${casterSide === 'B' ? '🥚' : '🐽'}`;
+  }
+  if (ward.kind === 'baseDmg') {
+    return `-${ward.amount} ${casterSide === 'B' ? '🪹' : '🏰'}`;
+  }
+  if (ward.kind === 'discard') {
+    return `Discard ${ward.count}`;
+  }
+  return `Sac ${ward.count ?? 1}`;
+}
+
+function unitOption(
+  S: GameState,
+  side: Side,
+  lane: number,
+  wardInfo?: { label?: string; spec?: WardSpec; badge?: string; targetUid?: number; lethal?: boolean } | string
+): PendingOption {
   const u = S.players[side].lanes[lane - 1]!;
+  const labelText = typeof wardInfo === 'string' ? wardInfo : wardInfo?.label;
+  const spec = typeof wardInfo === 'object' && wardInfo?.spec ? wardInfo.spec : undefined;
+  const badge = typeof wardInfo === 'object' && wardInfo?.badge ? wardInfo.badge : undefined;
+  const targetUid = typeof wardInfo === 'object' && wardInfo?.targetUid ? wardInfo.targetUid : undefined;
+  const lethal = typeof wardInfo === 'object' ? wardInfo?.lethal : undefined;
   return {
     key: unitKey(side, lane),
     kind: 'unit',
     side,
     lane,
-    label: `${NAME(u, S)} (${SIDE_WORD[side]}, lane ${lane})${wardCostLabel ? ` [${wardCostLabel}]` : ''}`,
-    ...(wardCostLabel ? { wardCostLabel } : {}),
+    label: `${NAME(u, S)} (${SIDE_WORD[side]}, lane ${lane})${labelText ? ` [${labelText}]` : ''}`,
+    ...(labelText ? { wardCostLabel: labelText } : {}),
+    ...(spec ? { wardSpec: spec } : {}),
+    ...(badge ? { wardBadgeText: badge } : {}),
+    ...(targetUid ? { wardTargetUid: targetUid } : {}),
+    ...(lethal ? { wardLethal: true } : {}),
   };
 }
 
@@ -4098,12 +4349,23 @@ function canAffordExtraCost(
   return true;
 }
 
+function isWardBaseDmgLethal(
+  S: GameState,
+  casterSide: Side,
+  ward: WardSpec,
+  opts?: { reservedHp?: number }
+): boolean {
+  if (ward.kind !== 'baseDmg') return false;
+  const effHp = S.players[casterSide].hp - (opts?.reservedHp ?? 0);
+  return effHp <= ward.amount;
+}
+
 function canAffordWardForTarget(
   S: GameState,
   casterSide: Side,
   targetKey: string,
   opts?: { wardPaidUids?: number[]; excludeHandUid?: number; reservedEggs?: number; reservedHp?: number }
-): { ok: boolean; ward: WardSpec | null; targetUid: number; label?: string } {
+): { ok: boolean; ward: WardSpec | null; targetUid: number; label?: string; badge?: string; lethal?: boolean } {
   const found = getTargetWard(S, casterSide, targetKey);
   if (!found) return { ok: true, ward: null, targetUid: 0 };
   if (opts?.wardPaidUids?.includes(found.targetUid)) {
@@ -4115,6 +4377,8 @@ function canAffordWardForTarget(
     ward: found.ward,
     targetUid: found.targetUid,
     label: `Ward: ${formatExtraCost(found.ward, casterSide)}`,
+    badge: formatWardBoardBadge(found.ward, casterSide),
+    lethal: isWardBaseDmgLethal(S, casterSide, found.ward, opts),
   };
 }
 
@@ -4134,6 +4398,15 @@ function payInstantExtraCost(S: GameState, side: Side, cost: ExtraCostSpec, srcL
   return false;
 }
 
+function emitWardPaid(S: GameState, targetKey: string, ward: WardSpec) {
+  const parts = targetKey.split(':');
+  if (parts[0] === 'u') {
+    emit(S, { k: 'wardPaid', side: parts[1] as Side, lane: +parts[2], targetKey, ward });
+  } else if (parts[0] === 'b') {
+    emit(S, { k: 'wardPaid', side: parts[1] as Side, targetKey, ward });
+  }
+}
+
 function ensureWardPaid(S: GameState, t: Task, targetKey: string): { pendingPay?: true; ok?: true } {
   if (!t.side || !isWardActiveForTask(t)) return { ok: true };
   const found = getTargetWard(S, t.side, targetKey);
@@ -4142,15 +4415,80 @@ function ensureWardPaid(S: GameState, t: Task, targetKey: string): { pendingPay?
   if (paid.includes(found.targetUid)) return { ok: true };
   paid.push(found.targetUid);
   if (found.ward.kind === 'resource' || found.ward.kind === 'baseDmg') {
+    emitWardPaid(S, targetKey, found.ward);
+    if (found.ward.kind === 'baseDmg' && !S.deferPlayCostTriggers && S.stack.length > 0) {
+      S.deferPlayCostTriggers = [];
+    }
     payInstantExtraCost(S, t.side, found.ward, 'Ward');
     return { ok: true };
   }
+  emitWardPaid(S, targetKey, found.ward);
   // Non-instant Ward cost (discard / destroyOwn): resolve payExtraCost first, then re-run this task with choice locked
   pushSeq(S, [
     { t: 'payExtraCost', side: t.side, extraCost: found.ward, src: 'Ward', sourceCardKey: t.sourceCardKey, sourceType: t.sourceType },
     { ...t, choice: targetKey, wardPaidUids: paid },
   ]);
   return { pendingPay: true };
+}
+
+function computeDisabledWardTargetsForTask(S: GameState, t: Task, ask: PendingPrompt): DisabledWardTarget[] {
+  if (!isWardActiveForTask(t) || !t.side) return [];
+  const side = t.side;
+  const opp = other(side);
+  const existingKeys = new Set(ask.options.map((o) => o.key));
+  const excludedKeys = new Set(t.chosenKeys || []);
+  const scope = t.scope;
+  const includeUnits =
+    ask.options.some((o) => o.kind === 'unit') ||
+    scope === 'enemy' ||
+    scope === 'enemyUnit' ||
+    scope === 'any' ||
+    scope === 'anyUnit' ||
+    scope === 'otherUnit';
+  const includeBase =
+    ask.options.some((o) => o.kind === 'base') || scope === 'enemy' || scope === 'any';
+  const out: DisabledWardTarget[] = [];
+  if (includeUnits) {
+    for (const { lane, u } of unitsOf(S, opp)) {
+      if (isUnitTrickImmune(S, opp, u, side, t.fromTrick)) continue;
+      if (t.maxAtk != null && effAtk(S, opp, u) > t.maxAtk) continue;
+      if (t.minAtk != null && effAtk(S, opp, u) < t.minAtk) continue;
+      if (t.exactAtk != null && effAtk(S, opp, u) !== t.exactAtk) continue;
+      if (t.maxCombinedStats != null && effAtk(S, opp, u) + Math.max(0, effHp(S, opp, u)) > t.maxCombinedStats) continue;
+      if (t.notPlayedThisRound && u.playedRound === S.round) continue;
+      const k = unitKey(opp, lane);
+      if (existingKeys.has(k) || excludedKeys.has(k)) continue;
+      const w = canAffordWardForTarget(S, side, k, { wardPaidUids: t.wardPaidUids });
+      if (w.ward && !w.ok) {
+        out.push({
+          key: k,
+          kind: 'unit',
+          side: opp,
+          lane,
+          label: `${NAME(u, S)} (${SIDE_WORD[opp]}, lane ${lane})`,
+          badge: w.badge || formatWardBoardBadge(w.ward, side),
+          spec: w.ward,
+        });
+      }
+    }
+  }
+  if (includeBase && !isBaseTrickImmune(S, opp, side, t.fromTrick)) {
+    const k = baseKey(opp);
+    if (!existingKeys.has(k) && !excludedKeys.has(k)) {
+      const w = canAffordWardForTarget(S, side, k, { wardPaidUids: t.wardPaidUids });
+      if (w.ward && !w.ok) {
+        out.push({
+          key: k,
+          kind: 'base',
+          side: opp,
+          label: BASE_WORD[opp],
+          badge: w.badge || formatWardBoardBadge(w.ward, side),
+          spec: w.ward,
+        });
+      }
+    }
+  }
+  return out;
 }
 
 function anyTargets(
@@ -4170,29 +4508,37 @@ function anyTargets(
   for (const { side, lane, u } of allUnits(S)) {
     if (opts?.casterSide && isUnitTrickImmune(S, side, u, opts.casterSide, opts.fromTrick)) continue;
     const k = unitKey(side, lane);
-    let wardLabel: string | undefined;
+    let wardInfo: { label?: string; spec?: WardSpec; badge?: string; targetUid?: number; lethal?: boolean } | undefined;
     if (enforceWard && opts?.casterSide) {
       const w = canAffordWardForTarget(S, opts.casterSide, k, opts);
       if (!w.ok) continue;
-      wardLabel = w.label;
+      if (w.ward) {
+        wardInfo = { label: w.label, spec: w.ward, badge: w.badge, targetUid: w.targetUid, lethal: w.lethal };
+      }
     }
-    out.push(unitOption(S, side, lane, wardLabel));
+    out.push(unitOption(S, side, lane, wardInfo));
   }
   for (const side of ['B', 'P'] as Side[]) {
     if (opts?.casterSide && isBaseTrickImmune(S, side, opts.casterSide, opts.fromTrick)) continue;
     const k = baseKey(side);
-    let wardLabel: string | undefined;
+    let wardInfo: { label?: string; spec?: WardSpec; badge?: string; targetUid?: number; lethal?: boolean } | undefined;
     if (enforceWard && opts?.casterSide) {
       const w = canAffordWardForTarget(S, opts.casterSide, k, opts);
       if (!w.ok) continue;
-      wardLabel = w.label;
+      if (w.ward) {
+        wardInfo = { label: w.label, spec: w.ward, badge: w.badge, targetUid: w.targetUid, lethal: w.lethal };
+      }
     }
     out.push({
       key: k,
       kind: 'base',
       side,
-      label: `${BASE_WORD[side]}${wardLabel ? ` [${wardLabel}]` : ''}`,
-      ...(wardLabel ? { wardCostLabel: wardLabel } : {}),
+      label: `${BASE_WORD[side]}${wardInfo?.label ? ` [${wardInfo.label}]` : ''}`,
+      ...(wardInfo?.label ? { wardCostLabel: wardInfo.label } : {}),
+      ...(wardInfo?.spec ? { wardSpec: wardInfo.spec } : {}),
+      ...(wardInfo?.badge ? { wardBadgeText: wardInfo.badge } : {}),
+      ...(wardInfo?.targetUid ? { wardTargetUid: wardInfo.targetUid } : {}),
+      ...(wardInfo?.lethal ? { wardLethal: true } : {}),
     });
   }
   return out;
@@ -4296,30 +4642,38 @@ function scopeOptions(
     if (!allowUnit(s, u)) return;
     const k = unitKey(s, lane);
     if (opts.excludeKeys?.has(k)) return;
-    let wardLabel: string | undefined;
+    let wardInfo: { label?: string; spec?: WardSpec; badge?: string; targetUid?: number; lethal?: boolean } | undefined;
     if (enforceWard) {
       const w = canAffordWardForTarget(S, side, k, opts);
       if (!w.ok) return;
-      wardLabel = w.label;
+      if (w.ward) {
+        wardInfo = { label: w.label, spec: w.ward, badge: w.badge, targetUid: w.targetUid, lethal: w.lethal };
+      }
     }
-    out.push(unitOption(S, s, lane, wardLabel));
+    out.push(unitOption(S, s, lane, wardInfo));
   };
   const pushB = (s: Side) => {
     if (isBaseTrickImmune(S, s, side, opts.fromTrick)) return;
     const k = baseKey(s);
     if (opts.excludeKeys?.has(k)) return;
-    let wardLabel: string | undefined;
+    let wardInfo: { label?: string; spec?: WardSpec; badge?: string; targetUid?: number; lethal?: boolean } | undefined;
     if (enforceWard) {
       const w = canAffordWardForTarget(S, side, k, opts);
       if (!w.ok) return;
-      wardLabel = w.label;
+      if (w.ward) {
+        wardInfo = { label: w.label, spec: w.ward, badge: w.badge, targetUid: w.targetUid, lethal: w.lethal };
+      }
     }
     out.push({
       key: k,
       kind: 'base',
       side: s,
-      label: `${BASE_WORD[s]}${wardLabel ? ` [${wardLabel}]` : ''}`,
-      ...(wardLabel ? { wardCostLabel: wardLabel } : {}),
+      label: `${BASE_WORD[s]}${wardInfo?.label ? ` [${wardInfo.label}]` : ''}`,
+      ...(wardInfo?.label ? { wardCostLabel: wardInfo.label } : {}),
+      ...(wardInfo?.spec ? { wardSpec: wardInfo.spec } : {}),
+      ...(wardInfo?.badge ? { wardBadgeText: wardInfo.badge } : {}),
+      ...(wardInfo?.targetUid ? { wardTargetUid: wardInfo.targetUid } : {}),
+      ...(wardInfo?.lethal ? { wardLethal: true } : {}),
     });
   };
   switch (scope) {
@@ -4830,16 +5184,16 @@ function buildPurpleOnPlayTasks(
     preChoiceUsed = true;
   }
 
-  if (d.surge && roundPeakEggs(S, opts.side) >= d.surge.minResources) {
+  if (d.surge && isSurgeCondMet(roundPeakEggs(S, opts.side), d.surge.minResources)) {
     tasks.push(wrapPurple(d.surge.task, !preChoiceUsed));
     preChoiceUsed = true;
   }
-  if (d.scout && opts.priorPlayed === 0) {
+  if (d.scout && isScoutCondMet(opts.priorPlayed)) {
     tasks.push(wrapPurple(d.scout, !preChoiceUsed));
     preChoiceUsed = true;
   }
   const chainSpec = normalizeChainSpec(d.chain);
-  if (chainSpec && opts.priorPlayed >= chainSpec.minCards) {
+  if (chainSpec && isChainCondMet(opts.priorPlayed, chainSpec.minCards)) {
     tasks.push(wrapPurple(chainSpec.task, !preChoiceUsed));
     preChoiceUsed = true;
   }
@@ -5185,6 +5539,17 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   },
 
   afterAction(S, t) {
+    if (S.deferPlayCostTriggers && S.deferPlayCostTriggers.length > 0) {
+      const deferred = S.deferPlayCostTriggers;
+      S.deferPlayCostTriggers = null;
+      const tasks = sortTriggerEntries(deferred, S.reverseCombatRound === S.round);
+      if (tasks.length) {
+        pushSeq(S, [...tasks, t]);
+        return;
+      }
+    } else if (S.deferPlayCostTriggers) {
+      S.deferPlayCostTriggers = null;
+    }
     if (S.phase !== 'play' && S.phase !== 'react') return;
     if (t.fromPlay && t.side) {
       // Magnet: immediately play another card
@@ -5422,6 +5787,18 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
   },
 
   eggBonus(S, t) {
+    if (
+      t.cond &&
+      !evalCondition(
+        S,
+        t.side!,
+        { lane: t.lane, uid: t.uid, targetSide: t.targetSide, targetLane: t.targetLane, targetUid: t.targetUid },
+        t.cond,
+        t.condVal
+      )
+    ) {
+      return;
+    }
     S.eggs[t.side!] += t.n!;
     S.maxEggs[t.side!] += t.n!;
     syncPeakEggs(S, t.side!);
@@ -5770,11 +6147,16 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     };
     const enforceWard = isWardActiveForTask(t);
 
-    // Mode A: Chain lightning [3, 2, 1] on distinct enemies
+    // Mode A: Chain lightning [3, 2, 1] on distinct targets (optionally any target with Skip/Done)
     if (t.chainAmounts && t.chainAmounts.length) {
       const step = t.step ?? 0;
       const chosen = t.chosenKeys ?? [];
       if (step >= t.chainAmounts.length) {
+        pushThenTasks(S, t);
+        return;
+      }
+      if (t.chainOptional && t.choice === 'skip:chain') {
+        log(S, `${S.players[side].name} stops ${srcName} after ${chosen.length} target${chosen.length === 1 ? '' : 's'}.`);
         pushThenTasks(S, t);
         return;
       }
@@ -5790,6 +6172,32 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         return;
       }
       if (!t.choice) {
+        if (t.chainOptional) {
+          const skipLabel = step === 0 ? 'Skip' : 'Done';
+          const askOpts: PendingOption[] = [
+            ...opts,
+            { key: 'skip:chain', kind: 'choice', label: skipLabel },
+          ];
+          return {
+            ask: {
+              side,
+              prompt: `${srcName} (${step + 1}/${t.chainAmounts.length}): choose a target for -${amt} Hp`,
+              options: askOpts,
+              ui: {
+                kind: 'boardTarget',
+                sourceCardKey: t.sourceCardKey || t.trickKey,
+                sourceType: t.sourceType || (t.fromTrick ? 'trick' : undefined),
+                stepIndex: step + 1,
+                stepTotal: t.chainAmounts.length,
+                title: `${srcName}: Choose a target for -${amt} Hp`,
+                subtitle:
+                  step === 0
+                    ? `Up to ${t.chainAmounts.length} separate targets — or Skip.`
+                    : `${chosen.length} struck — choose another target, or Done.`,
+              },
+            },
+          };
+        }
         return { ask: { side, prompt: `${srcName}: choose enemy ${step + 1} for ${amt} damage`, options: opts } };
       }
       if (ensureWardPaid(S, t, t.choice).pendingPay) return;
@@ -5876,7 +6284,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
           return {
             ask: {
               side,
-              prompt: `${srcName}: choose a target for ${finalAmt} damage`,
+              prompt: t.damageEverythingElse
+                ? `${srcName}: choose a target to spare from -${finalAmt} Hp to everything else`
+                : `${srcName}: choose a target for ${finalAmt} damage`,
               options: opts,
             },
           };
@@ -5893,7 +6303,22 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const parts = choice.split(':');
       let killed = false;
       let totalSiphonDealt = 0;
-      if (parts[0] === 'u') {
+      if (t.damageEverythingElse) {
+        for (const s of [side, opp] as Side[]) {
+          for (const { lane } of unitsOf(S, s)) {
+            if (unitKey(s, lane) !== choice) {
+              const dr = damageUnit(S, s, lane, finalAmt, srcName, dmgCtx);
+              totalSiphonDealt += dr.dealt;
+            }
+          }
+        }
+        for (const s of [side, opp] as Side[]) {
+          if (baseKey(s) !== choice) {
+            const br = damageBase(S, s, finalAmt, srcName, dmgCtx);
+            totalSiphonDealt += br.dealt;
+          }
+        }
+      } else if (parts[0] === 'u') {
         const ts = parts[1] as Side;
         const tl = +parts[2];
         if (t.destroyIfCond && evalCondition(S, side, { lane: t.lane, uid: t.uid }, t.destroyIfCond, t.destroyIfCondVal)) {
@@ -7498,6 +7923,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     if (!t.choice) {
       const unlocked = mode === 'lockHandCard' ? P.hand.filter((c) => !isHandCardLocked(S, side, c.uid)) : P.hand;
       const pool = unlocked.length ? unlocked : P.hand;
+      const isWardDiscard = mode === 'hand' && t.src === 'Ward';
       return {
         ask: {
           side,
@@ -7506,8 +7932,23 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               ? `${t.src || 'Minion pig'}: choose a card in your hand to lock while this is on the board`
               : mode === 'storeFaceDown'
                 ? `${t.src || 'Minion pig'}: choose a card to put face-down under this`
-                : `${t.src || 'Discard'}: choose a card to discard`,
+                : isWardDiscard
+                  ? `Ward Cost: Discard ${count === 1 ? '1 card' : `${count} cards`}`
+                  : `${t.src || 'Discard'}: choose a card to discard`,
           options: pool.map((c) => ({ key: `c:${c.uid}`, kind: 'card', uid: c.uid, cardKey: c.key, label: activeCards(S)[c.key].name })),
+          ...(isWardDiscard
+            ? {
+                ui: {
+                  kind: 'wardDiscard' as const,
+                  sourceCardKey: t.sourceCardKey,
+                  sourceType: t.sourceType,
+                  canCancel: true,
+                  title: count === 1 ? 'Ward Cost: Discard 1 card' : `Ward Cost: Discard ${count} cards`,
+                  subtitle: 'Select a card from your hand to pay the Ward cost.',
+                  cards: pool.map((c) => ({ uid: c.uid, key: c.key, optionKey: `c:${c.uid}` })),
+                },
+              }
+            : {}),
         },
       };
     }
@@ -10377,18 +10818,33 @@ function drain(S: GameState) {
     if (r && r.ask) {
       emitBoardDelta(S, beforeSnap, beforeEvId, t.t === 'roundEnd');
       const ui = enrichPendingUi(S, t, r.ask);
+      const disabledWardTargets = computeDisabledWardTargetsForTask(S, t, r.ask);
+      const hasWardOption = r.ask.options.some((o) => Boolean(o.wardSpec || o.wardCostLabel));
+      const nextOptions = [...r.ask.options];
+      const nextUi = disabledWardTargets.length > 0 ? { ...ui, disabledWardTargets } : ui;
+      if (
+        t.isPurplePlay &&
+        !t.fromTrick &&
+        hasWardOption &&
+        nextUi.kind !== 'wardDiscard' &&
+        nextUi.kind !== 'splitCards' &&
+        !nextOptions.some((o) => o.key === 'skip:ability')
+      ) {
+        nextOptions.push({ key: 'skip:ability', kind: 'choice', label: 'Skip Ability' });
+      }
       const shouldAutoPickSingle =
-        r.ask.options.length === 1 &&
-        ui.kind !== 'deckPeekView' &&
-        ui.kind !== 'deckReorder' &&
-        !(ui.kind === 'splitCards' && ui.hideHeader);
+        nextOptions.length === 1 &&
+        nextUi.kind !== 'deckPeekView' &&
+        nextUi.kind !== 'deckReorder' &&
+        nextUi.kind !== 'wardDiscard' &&
+        !(nextUi.kind === 'splitCards' && nextUi.hideHeader);
       if (shouldAutoPickSingle) {
-        t.choice = r.ask.options[0].key;
+        t.choice = nextOptions[0].key;
         S.stack.push(t);
         continue;
       }
       S.stack.push(t);
-      S.pending = { side: r.ask.side, prompt: r.ask.prompt, options: r.ask.options, ui };
+      S.pending = { side: r.ask.side, prompt: r.ask.prompt, options: nextOptions, ui: nextUi };
       break;
     }
     // Instant win check: the moment a Nest/Castle reaches 0 HP, the game ends before any subsequent death/triggered effects
@@ -10625,22 +11081,55 @@ function trickTargets(
   return null;
 }
 
-function trickTargetWardCosts(
+function trickTargetWardInfo(
   S: GameState,
   side: Side,
   targets: string[] | null | undefined,
   wardOpts?: { excludeHandUid?: number; reservedEggs?: number; reservedHp?: number }
-): Record<string, string> | undefined {
-  if (!targets || !targets.length) return undefined;
-  let out: Record<string, string> | undefined;
+): {
+  costs?: Record<string, string>;
+  meta?: Record<string, WardTargetMeta>;
+  disabled?: Record<string, DisabledWardTarget>;
+} {
+  if (!targets || !targets.length) return {};
+  const opp = other(side);
+  let costs: Record<string, string> | undefined;
+  let meta: Record<string, WardTargetMeta> | undefined;
+  let disabled: Record<string, DisabledWardTarget> | undefined;
   for (const k of targets) {
     const w = canAffordWardForTarget(S, side, k, wardOpts);
     if (w.ward && w.label) {
-      if (!out) out = {};
-      out[k] = w.label;
+      if (!costs) costs = {};
+      if (!meta) meta = {};
+      costs[k] = w.label;
+      meta[k] = {
+        spec: w.ward,
+        label: w.label,
+        badge: w.badge || formatWardBoardBadge(w.ward, side),
+        affordable: w.ok,
+        lethal: !!w.lethal,
+      };
     }
   }
-  return out;
+  const targetSet = new Set(targets);
+  for (const { lane, u } of unitsOf(S, opp)) {
+    const k = unitKey(opp, lane);
+    if (targetSet.has(k) || isUnitTrickImmune(S, opp, u, side, true)) continue;
+    const w = canAffordWardForTarget(S, side, k, wardOpts);
+    if (w.ward && !w.ok) {
+      if (!disabled) disabled = {};
+      disabled[k] = {
+        key: k,
+        kind: 'unit',
+        side: opp,
+        lane,
+        label: `${NAME(u, S)} (${SIDE_WORD[opp]}, lane ${lane})`,
+        badge: w.badge || formatWardBoardBadge(w.ward, side),
+        spec: w.ward,
+      };
+    }
+  }
+  return { costs, meta, disabled };
 }
 
 function canPlayUnitInReact(S: GameState, side: Side): boolean {
@@ -10667,6 +11156,8 @@ function playCheck(
   sigilSlots?: number[];
   targets?: string[] | null;
   targetWardCosts?: Record<string, string>;
+  targetWardMeta?: Record<string, WardTargetMeta>;
+  disabledWardTargets?: Record<string, DisabledWardTarget>;
   castAnywhere?: boolean;
 } {
   const d = activeCards(S)[card.key];
@@ -10845,8 +11336,16 @@ function playCheck(
   }
   const targets = trickTargets(S, side, card.key, wardOpts);
   if (targets && targets.length === 0) return { ok: false, cost };
-  const targetWardCosts = trickTargetWardCosts(S, side, targets, wardOpts);
-  return { ok: true, cost, targets, ...(targetWardCosts ? { targetWardCosts } : {}), castAnywhere: !targets };
+  const wi = trickTargetWardInfo(S, side, targets, wardOpts);
+  return {
+    ok: true,
+    cost,
+    targets,
+    ...(wi.costs ? { targetWardCosts: wi.costs } : {}),
+    ...(wi.meta ? { targetWardMeta: wi.meta } : {}),
+    ...(wi.disabled ? { disabledWardTargets: wi.disabled } : {}),
+    castAnywhere: !targets,
+  };
 }
 function reactEligible(S: GameState, side: Side): boolean {
   const allowUnit = canPlayUnitInReact(S, side);
@@ -10863,6 +11362,8 @@ export function playInfo(
   sigilSlots?: number[];
   targets?: string[] | null;
   targetWardCosts?: Record<string, string>;
+  targetWardMeta?: Record<string, WardTargetMeta>;
+  disabledWardTargets?: Record<string, DisabledWardTarget>;
   castAnywhere?: boolean;
 } {
   if (S.winner || (S.phase !== 'play' && S.phase !== 'react') || S.pending || S.turn !== side || S.passed[side]) return { ok: false };
@@ -10999,6 +11500,15 @@ function actInner(S: GameState, side: Side, a: ActionInput) {
       }
     }
     if (!validChoice) return err('Invalid choice.');
+    if (a.key === 'skip:ability') {
+      const skipped = S.stack.pop();
+      if (skipped) {
+        log(S, `${S.players[side].name} skips ${skipped.src || 'ability'} (declines Ward cost).`);
+      }
+      S.pending = null;
+      drain(S);
+      return ok();
+    }
     S.stack[S.stack.length - 1].choice = a.key;
     S.pending = null;
     drain(S);
@@ -11542,6 +12052,11 @@ export function view(S: GameState, side: Side): PlayerView {
     maxEggs: S.maxEggs[side],
     peakEggsThisRound: roundPeakEggs(S, side),
     playedFromHandThisRound: S.playedFromHandThisRound?.[side] ?? 0,
+    playedThisRound: S.playedThisRound?.[side] ?? 0,
+    unspentLastRound: S.unspentLastRound?.[side] ?? 0,
+    allyDestroyedRecent: isAllyDestroyedRecent(S, side),
+    allyDestroyedLastRound: Boolean(S.destroyedLastRound?.[side]),
+    oppBaseDmgLastRound: isOppBaseDmgLastRound(S, side),
     mull: S.phase === 'mulligan' ? { done: S.mull[side].done, oppDone: S.mull[op].done, max: RULES.MULLIGAN_SWAPS, used: S.mull[side].used } : null,
     reactOk: S.phase === 'reactEntry' && S.turn === side ? !!S.entryOk : null,
     reactStarted: !!S.reactStarted,
@@ -11578,6 +12093,8 @@ export function view(S: GameState, side: Side): PlayerView {
           sigilSlots: okPlay && meta?.sigilSlots ? meta.sigilSlots : null,
           targets: okPlay && meta?.targets ? meta.targets : null,
           ...(okPlay && meta?.targetWardCosts ? { targetWardCosts: meta.targetWardCosts } : {}),
+          ...(okPlay && meta?.targetWardMeta ? { targetWardMeta: meta.targetWardMeta } : {}),
+          ...(okPlay && meta?.disabledWardTargets ? { disabledWardTargets: meta.disabledWardTargets } : {}),
           castAnywhere: !!(okPlay && meta?.castAnywhere),
         };
       }),

@@ -18,14 +18,11 @@ import {
 } from '../utils/audio';
 import {
   PRE_RELEASE_NAME,
-  PRE_RELEASE_ON_LABEL,
-  PRE_RELEASE_TRY_LABEL,
   getHideV4ChangelogAuto,
   getPreReleaseUpdates,
   setPreReleaseUpdates,
   subscribePreReleaseUpdates,
 } from '../utils/preRelease';
-import { BirdSilhouetteSvg, CardBack, PigSilhouetteSvg } from './CardVisuals';
 import { AudioIconButton } from './AudioControlsModal';
 import { ReloadedButton } from './ReloadedButton';
 import { V4Badge } from './V4Badge';
@@ -34,7 +31,7 @@ import { V4ChangesModal } from './V4ChangesModal';
 export type SideChoice = Side | 'any';
 export type PlayMode = 'standard' | 'singleton' | 'draft';
 export type BotDifficulty = 'easy' | 'medium' | 'hard';
-export type MenuView = 'home' | 'pve' | 'pvp';
+export type MenuView = 'home' | 'pve' | 'pvp' | 'tutorial';
 
 export interface RejoinInfo {
   code: string;
@@ -70,12 +67,108 @@ function MegaphoneSvg() {
   );
 }
 
+function DiceSvg({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3.5" />
+      <circle cx="8.5" cy="8.5" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="8.5" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="15.5" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="15.5" r="1.15" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function CollectionBookSvg({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="4" y="3.5" width="6.5" height="8" rx="1.2" />
+      <rect x="13.5" y="3.5" width="6.5" height="8" rx="1.2" />
+      <rect x="4" y="13.5" width="6.5" height="7" rx="1.2" />
+      <rect x="13.5" y="13.5" width="6.5" height="7" rx="1.2" />
+    </svg>
+  );
+}
+
+function CrossedSwordsSvg({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M14.5 17.5 3 6V3h3l11.5 11.5" />
+      <path d="M13 19l6-6" />
+      <path d="M16 16l4 4" />
+      <path d="M19 21l2-2" />
+      <path d="M9.5 17.5 21 6V3h-3L6.5 14.5" />
+      <path d="M11 19l-6-6" />
+      <path d="M8 16l-4 4" />
+      <path d="M5 21l-2-2" />
+    </svg>
+  );
+}
+
+const BIRDS_SPRITE_SRC = '/Home%20screen%20Chuck.png';
+const PIGS_SPRITE_SRC = '/Home%20screen%20Helmet%20pig.webp';
+
+const TUTORIAL_LEVELS = [
+  { level: 1 as const, variant: 'tut-lvl-1' as const, title: 'LEVEL 1', sub: 'Getting Started' },
+  { level: 2 as const, variant: 'tut-lvl-2' as const, title: 'LEVEL 2', sub: 'Resources & Tools' },
+  { level: 3 as const, variant: 'tut-lvl-3' as const, title: 'LEVEL 3', sub: 'Abilities & Traits' },
+  { level: 4 as const, variant: 'tut-lvl-4' as const, title: 'LEVEL 4', sub: 'React!' },
+];
+
+const ANNOUNCEMENTS_SEEN_KEY = 'abbp_announcements_seen_v4';
+
+function getAnnouncementsSeen(): boolean {
+  try {
+    return window.localStorage.getItem(ANNOUNCEMENTS_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markAnnouncementsSeen(): void {
+  try {
+    window.localStorage.setItem(ANNOUNCEMENTS_SEEN_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function AnnouncementsModal({
   onClose,
   onOpenV4Changes,
+  onNotify,
 }: {
   onClose: () => void;
   onOpenV4Changes: () => void;
+  onNotify?: (msg: string) => void;
 }) {
   const [preReleaseOn, setPreReleaseOn] = useState<boolean>(() => getPreReleaseUpdates());
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -142,33 +235,31 @@ function AnnouncementsModal({
         <div className="match-menu-box announcements-modal-box" onClick={(e) => e.stopPropagation()}>
           <div className="match-menu-head">
             <h2>Announcements</h2>
-            <button
-              type="button"
-              className="match-menu-close"
-              aria-label="Close announcements"
-              onClick={handleClose}
-            >
-              ✕
-            </button>
           </div>
 
           <div className="announcements-empty-body" data-testid="announcements-body">
-            No news!
+            Angry Birds &amp; Bad Piggies Version 4 is coming soon! Upcoming Balance Changes can be playtested now! New cards are available to playtest January 2027.
           </div>
 
           <div className="announcements-actions">
-            <button
-              type="button"
-              className={`match-menu-btn announcements-prerelease-btn ${
-                preReleaseOn ? 'is-prerelease-on' : 'is-secondary'
-              }`}
-              data-testid="btn-pre-release-updates"
-              aria-pressed={preReleaseOn}
-              title={preReleaseOn ? `Click to turn off ${PRE_RELEASE_NAME}` : PRE_RELEASE_TRY_LABEL}
-              onClick={handlePreReleaseClick}
-            >
-              {preReleaseOn ? PRE_RELEASE_ON_LABEL : PRE_RELEASE_TRY_LABEL}
-            </button>
+            <div className="announcements-prerelease-row">
+              <span className="audio-bg-toggle-label" id="prerelease-updates-label">
+                Pre-Release Updates
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preReleaseOn}
+                aria-labelledby="prerelease-updates-label"
+                data-testid="btn-pre-release-updates"
+                className={`announcements-switch-btn ${preReleaseOn ? 'is-on' : 'is-off'}`}
+                onClick={handlePreReleaseClick}
+              >
+                <span className="audio-switch-track" aria-hidden="true">
+                  <span className="audio-switch-thumb" />
+                </span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -176,18 +267,39 @@ function AnnouncementsModal({
               data-testid="btn-view-v4-changes"
               onClick={onOpenV4Changes}
             >
-              View V4 Changes
+              Version 4 Balance Changes
+            </button>
+
+            <button
+              type="button"
+              className="match-menu-btn is-secondary"
+              data-testid="btn-v4-new-cards"
+              onClick={() => {
+                playUiError();
+                onNotify?.('Not available');
+              }}
+            >
+              Version 4 New Cards
             </button>
 
             <a
               href={EXTERNAL_LINKS.allFiles}
               target="_blank"
               rel="noopener noreferrer"
-              className="match-menu-btn is-primary announcements-files-btn"
+              className="match-menu-btn is-secondary announcements-files-btn"
               data-testid="btn-all-ab-bp-files"
             >
-              All AB&amp;BP files
+              All AB&amp;BP Resources
             </a>
+
+            <button
+              type="button"
+              className="match-menu-btn is-primary"
+              data-testid="btn-close-announcements"
+              onClick={handleClose}
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>
@@ -204,14 +316,6 @@ function AnnouncementsModal({
           <div className="match-menu-box" onClick={(e) => e.stopPropagation()}>
             <div className="match-menu-head">
               <h2>{PRE_RELEASE_NAME}</h2>
-              <button
-                type="button"
-                className="match-menu-close"
-                aria-label="Close pre-release notice"
-                onClick={handleCancelConfirm}
-              >
-                ✕
-              </button>
             </div>
 
             <div className="match-menu-confirm">
@@ -334,8 +438,8 @@ export function MainMenu({
     if (onViewChange) onViewChange(next);
     else setInternalView(next);
   };
-  const [showLevels, setShowLevels] = useState(false);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [announcementsSeen, setAnnouncementsSeen] = useState<boolean>(() => getAnnouncementsSeen());
   const [v4ChangesOpen, setV4ChangesOpen] = useState(false);
   const [isV4Preview, setIsV4Preview] = useState<boolean>(() => getPreReleaseUpdates());
   useEffect(() => subscribePreReleaseUpdates(setIsV4Preview), []);
@@ -465,7 +569,7 @@ export function MainMenu({
                 onSelectPlayMode('standard');
               }}
             >
-              Standard
+              <span>Standard</span>
             </button>
             <button
               type="button"
@@ -483,7 +587,7 @@ export function MainMenu({
                 onSelectPlayMode('singleton');
               }}
             >
-              Singleton
+              <span>Singleton</span>
             </button>
             <button
               type="button"
@@ -496,7 +600,7 @@ export function MainMenu({
                 onSelectPlayMode('draft');
               }}
             >
-              Draft
+              <span>Draft</span>
             </button>
           </div>
         </div>
@@ -520,7 +624,7 @@ export function MainMenu({
                   onSelectBotDifficulty('easy');
                 }}
               >
-                Easy
+                <span>Easy</span>
               </button>
               <button
                 type="button"
@@ -532,7 +636,7 @@ export function MainMenu({
                   onNotify?.('Coming soon!');
                 }}
               >
-                Medium
+                <span>Medium</span>
               </button>
               <button
                 type="button"
@@ -544,7 +648,7 @@ export function MainMenu({
                   onNotify?.('Coming soon!');
                 }}
               >
-                Hard
+                <span>Hard</span>
               </button>
             </div>
           </div>
@@ -573,7 +677,7 @@ export function MainMenu({
                     onSelectDraftTargetWins(tw);
                   }}
                 >
-                  {tw}
+                  <span>{tw}</span>
                 </button>
               ))}
             </div>
@@ -584,10 +688,10 @@ export function MainMenu({
         <div className="menu-section-label">{activeIsDraft ? 'Choose Side' : 'Choose Side & Deck'}</div>
         {activeIsDraft ? (
           <>
-            <div className="seg side-seg" role="group" aria-label="Choose side" data-testid={`${context}-side-row`}>
+            <div className="menu-side-grid" role="group" aria-label="Choose side" data-testid={`${context}-side-row`}>
               <button
                 type="button"
-                className={sideChoice === 'B' ? 'on side-b-on' : ''}
+                className={`menu-side-tile is-birds ${sideChoice === 'B' ? 'is-selected' : ''}`}
                 disabled={searching}
                 aria-pressed={sideChoice === 'B'}
                 data-testid="side-choice-bird"
@@ -596,14 +700,14 @@ export function MainMenu({
                   onSelectSideChoice('B');
                 }}
               >
-                <span className="seg-icon-inline">
-                  <BirdSilhouetteSvg className="seg-sil-svg" />
-                  Birds
+                <span className="menu-side-tile-art" aria-hidden="true">
+                  <img src={BIRDS_SPRITE_SRC} alt="" className="menu-side-sprite is-chuck" />
                 </span>
+                <span className="menu-side-tile-label">Birds</span>
               </button>
               <button
                 type="button"
-                className={sideChoice === 'P' ? 'on side-p-on' : ''}
+                className={`menu-side-tile is-pigs ${sideChoice === 'P' ? 'is-selected' : ''}`}
                 disabled={searching}
                 aria-pressed={sideChoice === 'P'}
                 data-testid="side-choice-pig"
@@ -612,14 +716,14 @@ export function MainMenu({
                   onSelectSideChoice('P');
                 }}
               >
-                <span className="seg-icon-inline">
-                  <PigSilhouetteSvg className="seg-sil-svg" />
-                  Pigs
+                <span className="menu-side-tile-art" aria-hidden="true">
+                  <img src={PIGS_SPRITE_SRC} alt="" className="menu-side-sprite is-pig" />
                 </span>
+                <span className="menu-side-tile-label">Pigs</span>
               </button>
               <button
                 type="button"
-                className={sideChoice === 'any' ? 'on' : ''}
+                className={`menu-side-tile is-random ${sideChoice === 'any' ? 'is-selected' : ''}`}
                 disabled={searching}
                 aria-pressed={sideChoice === 'any'}
                 data-testid="side-choice-random"
@@ -628,7 +732,10 @@ export function MainMenu({
                   onSelectSideChoice('any');
                 }}
               >
-                🎲 Random
+                <span className="menu-side-tile-art" aria-hidden="true">
+                  <DiceSvg className="menu-side-dice-svg" />
+                </span>
+                <span className="menu-side-tile-label">Random</span>
               </button>
             </div>
             <div className="menu-draft-hint">
@@ -637,14 +744,15 @@ export function MainMenu({
           </>
         ) : (
           <>
-            <div className="menu-deck-row" role="group" aria-label="Choose deck" data-testid="deck-row">
+            <div className="menu-side-grid" role="group" aria-label="Choose deck" data-testid="deck-row">
               {deckOptions.map((opt) => {
                 const isSelected = sideChoice === opt.choice;
+                const sideClass = opt.side === 'B' ? 'is-birds' : opt.side === 'P' ? 'is-pigs' : 'is-random';
                 return (
                   <button
                     key={opt.choice}
                     type="button"
-                    className={`menu-deck-cardback-btn ${isSelected ? 'is-selected' : ''} ${opt.missing ? 'is-missing' : ''}`}
+                    className={`menu-side-tile ${sideClass} ${isSelected ? 'is-selected' : ''} ${opt.missing ? 'is-missing' : ''}`}
                     data-testid={opt.testId}
                     disabled={searching}
                     aria-pressed={isSelected}
@@ -655,7 +763,16 @@ export function MainMenu({
                       onSelectSideChoice(opt.choice);
                     }}
                   >
-                    <CardBack side={opt.side} label={opt.label} />
+                    <span className="menu-side-tile-art" aria-hidden="true">
+                      {opt.side === 'B' ? (
+                        <img src={BIRDS_SPRITE_SRC} alt="" className="menu-side-sprite is-chuck" />
+                      ) : opt.side === 'P' ? (
+                        <img src={PIGS_SPRITE_SRC} alt="" className="menu-side-sprite is-pig" />
+                      ) : (
+                        <DiceSvg className="menu-side-dice-svg" />
+                      )}
+                    </span>
+                    <span className="menu-side-tile-label">{opt.label}</span>
                   </button>
                 );
               })}
@@ -676,7 +793,8 @@ export function MainMenu({
         disabled={searching}
         onClick={onOpenCollection}
       >
-        📚 Collection
+        <CollectionBookSvg className="menu-inline-svg-icon" />
+        <span>Collection</span>
       </button>
     </>
     );
@@ -688,9 +806,6 @@ export function MainMenu({
       className={`${shrunk ? 'menu-shrunk' : ''} menu-view-${menuView}`}
       aria-hidden={shrunk}
     >
-      {menuView !== 'home' && (
-        <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
-      )}
 
       {menuView === 'home' && (
         <div className="menu-home-shell">
@@ -702,10 +817,25 @@ export function MainMenu({
                 data-testid="btn-menu-announcements"
                 aria-label="Announcements"
                 title="Announcements"
-                onClick={() => setAnnouncementsOpen(true)}
+                onClick={() => {
+                  if (!announcementsSeen) {
+                    markAnnouncementsSeen();
+                    setAnnouncementsSeen(true);
+                  }
+                  setAnnouncementsOpen(true);
+                }}
               >
                 <MegaphoneSvg />
               </button>
+              {!announcementsSeen && (
+                <img
+                  src="/assets/aistudio/exclamation_badge_37c9a18a.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="announcements-notif-badge"
+                  data-testid="announcements-notif-badge"
+                />
+              )}
               {isV4Preview && (
                 <div className="pointer-events-none absolute bottom-0 left-1/2 z-10 -translate-x-1/2 translate-y-1/2">
                   <V4Badge active={isV4Preview} />
@@ -746,11 +876,7 @@ export function MainMenu({
                 <ReloadedButton
                   variant="tutorial"
                   testId="btn-tutorial"
-                  ariaExpanded={showLevels}
-                  onClick={() => {
-                    playUiTabSelect();
-                    setShowLevels((prev) => !prev);
-                  }}
+                  onClick={() => setMenuView('tutorial')}
                 >
                   <span className="reloaded-label-primary reloaded-label-slim">
                     TUTORIAL
@@ -770,59 +896,6 @@ export function MainMenu({
                   </span>
                 </ReloadedButton>
               </div>
-
-              {showLevels && (
-                <div className="tutorial-grid" data-testid="tutorial-level-picker">
-                  <button
-                    type="button"
-                    className="tutorial-lvl-btn"
-                    data-testid="tutorial-lvl-1"
-                    onClick={() => {
-                      playUiScreenIn();
-                      onOpenTutorial(1);
-                    }}
-                  >
-                    Level 1
-                    <small>Getting Started</small>
-                  </button>
-                  <button
-                    type="button"
-                    className="tutorial-lvl-btn"
-                    data-testid="tutorial-lvl-2"
-                    onClick={() => {
-                      playUiScreenIn();
-                      onOpenTutorial(2);
-                    }}
-                  >
-                    Level 2
-                    <small>Resources &amp; Tools</small>
-                  </button>
-                  <button
-                    type="button"
-                    className="tutorial-lvl-btn"
-                    data-testid="tutorial-lvl-3"
-                    onClick={() => {
-                      playUiScreenIn();
-                      onOpenTutorial(3);
-                    }}
-                  >
-                    Level 3
-                    <small>Abilities &amp; Traits</small>
-                  </button>
-                  <button
-                    type="button"
-                    className="tutorial-lvl-btn"
-                    data-testid="tutorial-lvl-4"
-                    onClick={() => {
-                      playUiScreenIn();
-                      onOpenTutorial(4);
-                    }}
-                  >
-                    Level 4
-                    <small>React!</small>
-                  </button>
-                </div>
-              )}
 
               {/* Row 2: 2 large square hero comic panels */}
               <div className="menu-row-2">
@@ -940,6 +1013,42 @@ export function MainMenu({
         </div>
       )}
 
+      {menuView === 'tutorial' && (
+        <div className="menu-sub-shell" data-testid="screen-tutorial">
+          <div className="menu-sub-header">
+            <button
+              type="button"
+              className="menu-back-btn"
+              data-testid="btn-tutorial-back"
+              onClick={() => setMenuView('home')}
+            >
+              ‹ Back
+            </button>
+            <h2 className="menu-sub-title">TUTORIAL</h2>
+            <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
+          </div>
+
+          <div className="menu-tutorial-stack" data-testid="tutorial-level-picker">
+            {TUTORIAL_LEVELS.map(({ level, variant, title, sub }) => (
+              <ReloadedButton
+                key={level}
+                variant={variant}
+                testId={`tutorial-lvl-${level}`}
+                onClick={() => {
+                  playUiScreenIn();
+                  onOpenTutorial(level);
+                }}
+              >
+                <span className="reloaded-tut-label">
+                  <span className="reloaded-tut-level">{title}</span>
+                  <span className="reloaded-tut-sub">{sub}</span>
+                </span>
+              </ReloadedButton>
+            ))}
+          </div>
+        </div>
+      )}
+
       {menuView === 'pve' && (
         <div className="menu-sub-shell" data-testid="screen-pve">
           <div className="menu-sub-header">
@@ -952,27 +1061,30 @@ export function MainMenu({
               ‹ Back
             </button>
             <h2 className="menu-sub-title flex items-center justify-center gap-2">
-              Player vs. Bot
+              <span>PLAYER VS. BOT</span>
               <V4Badge active={isV4Preview} />
             </h2>
-            <span className="menu-sub-spacer" aria-hidden="true" />
+            <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
           </div>
 
-          <div className="menu-sub-card">
+          <div className="menu-sub-body">
             {renderModeAndSideSelectors('pve')}
 
-            <button
-              type="button"
-              className="menu-btn bot-btn menu-start-btn"
-              data-start="true"
-              data-testid="btn-start-pve"
-              onClick={() => {
-                playUiTabSelect();
-                onPlayBot();
-              }}
-            >
-              {isDraft ? `Start Draft (First to ${draftTargetWins})` : 'Start Match vs. Bot'}
-            </button>
+            <div className="menu-cta-wrap">
+              <ReloadedButton
+                variant="start-bot"
+                dataStart
+                testId="btn-start-pve"
+                onClick={() => {
+                  playUiTabSelect();
+                  onPlayBot();
+                }}
+              >
+                <span className="reloaded-label-primary reloaded-label-cta">
+                  {isDraft ? `START DRAFT (FIRST TO ${draftTargetWins})` : 'START MATCH VS. BOT'}
+                </span>
+              </ReloadedButton>
+            </div>
 
             {status && (
               <div id="menu-status" aria-live="polite">
@@ -998,30 +1110,25 @@ export function MainMenu({
               ‹ Back
             </button>
             <h2 className="menu-sub-title flex items-center justify-center gap-2">
-              Player vs. Player
+              <span>PLAYER VS. PLAYER</span>
               <V4Badge active={isV4Preview} />
             </h2>
-            <span className="menu-sub-spacer" aria-hidden="true" />
+            <AudioIconButton onClick={onOpenAudio} className="menu-audio-btn" testId="btn-menu-audio" />
           </div>
 
-          <div className="menu-sub-card">
+          <div className="menu-sub-body">
             <div className="menu-section">
-              <div className="menu-name-label-row">
-                <label className="menu-section-label" htmlFor="name-input">
-                  Your Name <span className="menu-required-mark" aria-hidden="true">*</span>
-                </label>
-                <span className="menu-name-count" aria-live="polite">
-                  {name.length}/16
-                </span>
-              </div>
+              <label className="menu-section-label" htmlFor="name-input">
+                Your Name
+              </label>
               <input
                 ref={nameInputRef}
                 id="name-input"
-                className={nameError && !hasValidName ? 'is-invalid' : undefined}
+                className={`menu-nameplate-input ${nameError && !hasValidName ? 'is-invalid' : ''}`.trim()}
                 aria-label="Your name"
                 aria-required="true"
                 aria-invalid={nameError && !hasValidName}
-                placeholder="Enter your name (required)"
+                placeholder="Enter your name"
                 maxLength={16}
                 autoComplete="off"
                 value={name}
@@ -1055,10 +1162,9 @@ export function MainMenu({
                   Cancel Search
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="menu-btn"
-                  data-testid="btn-find-match"
+                <ReloadedButton
+                  variant="find-match"
+                  testId="btn-find-match"
                   onClick={() => {
                     const missingSingleton =
                       isSingleton &&
@@ -1068,15 +1174,24 @@ export function MainMenu({
                     guardPvpAction(onQuickMatch, missingSingleton);
                   }}
                 >
-                  {isDraft
-                    ? `⚔️ Find Draft Match (First to ${draftTargetWins})`
-                    : isSingleton
-                      ? '⚔️ Find Singleton Match'
-                      : '⚔️ Find Match'}
-                </button>
+                  <span className="reloaded-label-primary reloaded-label-cta menu-cta-inline">
+                    <CrossedSwordsSvg className="menu-cta-svg-icon" />
+                    <span>
+                      {isDraft
+                        ? `FIND DRAFT (FT${draftTargetWins})`
+                        : isSingleton
+                          ? 'FIND SINGLETON MATCH'
+                          : 'FIND MATCH'}
+                    </span>
+                  </span>
+                </ReloadedButton>
               )}
 
-              <div className="menu-private-create-box" data-testid="private-create-box">
+              <div className="menu-lobby-divider" role="separator">
+                <span>PRIVATE ROOM</span>
+              </div>
+
+              <div className="menu-private-group" data-testid="private-create-box">
                 <button
                   type="button"
                   className="menu-btn menu-btn-secondary"
@@ -1110,28 +1225,28 @@ export function MainMenu({
                   />
                   <span>Disable turn timers</span>
                 </label>
-              </div>
 
-              <div className="join-row">
-                <input
-                  id="code-input"
-                  aria-label="Room code"
-                  placeholder="ROOM CODE"
-                  maxLength={8}
-                  autoComplete="off"
-                  value={roomCodeInput}
-                  onChange={(e) => onRoomCodeChange(e.target.value.toUpperCase())}
-                  disabled={searching}
-                />
-                <button
-                  type="button"
-                  className="menu-btn"
-                  data-testid="btn-join-private"
-                  disabled={searching}
-                  onClick={() => guardPvpAction(onJoinPrivate, roomCodeInput.trim().length < 3)}
-                >
-                  Join
-                </button>
+                <div className="join-row">
+                  <input
+                    id="code-input"
+                    aria-label="Room code"
+                    placeholder="ROOM CODE"
+                    maxLength={8}
+                    autoComplete="off"
+                    value={roomCodeInput}
+                    onChange={(e) => onRoomCodeChange(e.target.value.toUpperCase())}
+                    disabled={searching}
+                  />
+                  <button
+                    type="button"
+                    className="menu-btn menu-join-btn"
+                    data-testid="btn-join-private"
+                    disabled={searching}
+                    onClick={() => guardPvpAction(onJoinPrivate, roomCodeInput.trim().length < 3)}
+                  >
+                    Join
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1148,6 +1263,7 @@ export function MainMenu({
         <AnnouncementsModal
           onClose={() => setAnnouncementsOpen(false)}
           onOpenV4Changes={() => setV4ChangesOpen(true)}
+          onNotify={onNotify}
         />
       )}
       {v4ChangesOpen && <V4ChangesModal onClose={() => setV4ChangesOpen(false)} />}

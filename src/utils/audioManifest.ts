@@ -10,6 +10,7 @@ export const OFFICIAL_AUDIO_BASE = '/official-audio';
 
 export type SfxId =
   | 'coinflip'
+  | 'coin_prize'
   | 'stun'
   | 'destroyed_1'
   | 'destroyed_2'
@@ -189,7 +190,8 @@ export interface MusicAssetEntry {
 }
 
 export const SFX_MANIFEST: Record<SfxId, SfxAssetEntry> = {
-  coinflip: { url: `${OFFICIAL_AUDIO_BASE}/sfx/coinflip.mp3`, gain: 0.62, trimStartSec: 0, activeDurationMs: 1218 },
+  coinflip: { url: `${OFFICIAL_AUDIO_BASE}/sfx/coinflip.mp3`, gain: 0.62, trimStartSec: 0, activeDurationMs: 1724 },
+  coin_prize: { url: '/assets/aistudio/Wheeloffortune_Mainprize_df502b81.mp3', gain: 0.45, trimStartSec: 0.024, activeDurationMs: 1230 },
   stun: { url: `${OFFICIAL_AUDIO_BASE}/sfx/stun.mp3`, gain: 0.54, trimStartSec: 0.036, activeDurationMs: 1410 },
   destroyed_1: { url: `${OFFICIAL_AUDIO_BASE}/sfx/destroyed-1.mp3`, gain: 0.43, trimStartSec: 0, activeDurationMs: 1295 },
   destroyed_2: { url: `${OFFICIAL_AUDIO_BASE}/sfx/destroyed-2.mp3`, gain: 0.47, trimStartSec: 0, activeDurationMs: 1327 },

@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Settings,
   Timer,
-  X,
 } from 'lucide-react';
 import type { Side } from '../game/cards';
 import {
@@ -649,14 +648,6 @@ export function HpTrackerPage({ visible, onClose, onNotify }: HpTrackerPageProps
           >
             <div className="hpt-modal-head">
               <h3>Match Clock</h3>
-              <button
-                type="button"
-                className="hpt-icon-close"
-                aria-label="Close clock controls"
-                onClick={closeClockModal}
-              >
-                <X size={18} />
-              </button>
             </div>
 
             <div className="hpt-mode-tabs" role="tablist" aria-label="Clock mode">
@@ -753,6 +744,16 @@ export function HpTrackerPage({ visible, onClose, onNotify }: HpTrackerPageProps
                 </div>
               </div>
             )}
+
+            <div className="hpt-modal-foot">
+              <button
+                type="button"
+                className="hpt-btn-primary"
+                onClick={closeClockModal}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -802,7 +803,7 @@ export function HpTrackerPage({ visible, onClose, onNotify }: HpTrackerPageProps
                   className="hpt-btn-secondary"
                   onClick={closeCoinModal}
                 >
-                  Done
+                  Close
                 </button>
               </div>
             </div>
@@ -861,14 +862,6 @@ export function HpTrackerPage({ visible, onClose, onNotify }: HpTrackerPageProps
           >
             <div className="hpt-modal-head">
               <h3>Tracker Settings</h3>
-              <button
-                type="button"
-                className="hpt-icon-close"
-                aria-label="Close settings"
-                onClick={closeSettingsModal}
-              >
-                <X size={18} />
-              </button>
             </div>
 
             <div className="hpt-settings-body">
@@ -1064,7 +1057,7 @@ export function HpTrackerPage({ visible, onClose, onNotify }: HpTrackerPageProps
                 className="hpt-btn-primary"
                 onClick={closeSettingsModal}
               >
-                Done
+                Close
               </button>
             </div>
           </div>

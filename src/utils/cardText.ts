@@ -19,8 +19,34 @@ export interface CardDescCluster {
   trail: string;
 }
 
+const STANDALONE_WARD_ONE_RE = /(?:^|(?<=[.!?]\s))Ward\s+1(?:\s+(?:eggs?|snouts?))?\.?(?=\s|$)/gi;
+
+/**
+ * Returns true when a Ward cost label represents the standard `Ward 1` (1 egg/snout) variant
+ * that uses the carved `1` badge; all other costs use the carved `✦` badge.
+ */
+export function isWardOneValue(raw?: string | null): boolean {
+  const s = raw?.trim() ?? '';
+  if (!s) return true;
+  return /^1(?:\s*(?:eggs?|snouts?))?\.?$/i.test(s);
+}
+
+/**
+ * Removes standalone `Ward 1` / `Ward 1.` / `Ward 1 egg.` / `Ward 1 snout.` clauses from a unit's
+ * rendered text box when it already displays the carved `1` Ward badge.
+ * Never strips inline `Ward 1` inside sentences (e.g., "The Castle has Ward 1 egg.").
+ */
+export function stripStandaloneWardOne(text: string, hasWardTrait = false): string {
+  if (!hasWardTrait || !text) return text;
+  const cleaned = text
+    .replace(STANDALONE_WARD_ONE_RE, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  return cleaned;
+}
+
 const DESC_TOKEN_RE =
-  /("Egg bomb")|(Atk\|Hp)\b|([+-]?\d+)\|([+-]?\d+)|([+-]?\d+)\s*(Atk|hp)\b|([+-]?\d+)\s*(eggs?|snouts?)\b|\b(Atk|hp)\b|\b(eggs?|snouts?)\b|\b(Piercing|Guard|Repel|Shielded|Bubble|Lifesteal|Ward(?:\s+\d+(?!\s*(?:eggs?|snouts?)\b))?)\b|(Play:|Play(?=\s+and\s+(?:rally|finale|start of round|when destroyed)\b)|Scout:|Chain(?:[—–-]\s*\d+\s+cards?)?:|Chain(?=\s*[—–-]\s*\d+\s+cards?\b)|Boost:|Boost(?=\s+\d|\s*[—-])|Surge:|Surge(?=\s+\d))|(Quest:|Reward:)|(Auto-use:|Use:|Rally:?|Finale:?|Start of round:?|When destroyed:?|Before combat:)|(\bsummon(?:s|ed|ing)?\b|\bbonus attacks?\b|\bstun(?:ned|s)?\b|\brecall(?:ed|s)?\b|\bsiphon(?:s|ed|ing)?\b)/gi;
+  /("Egg bomb"|\b(?:Decoy Egg|Space Egg|Golden Egg|Royal Guard(?:\s*\(Epic\))?|Egg pigs|Egg thief|Egg of wonders|Trojan egg|Poached eggs|Stone guard|Guard knight|Imperial guard|Guard pigs)\b)|(Atk\|Hp)\b|([+-]?\d+)\|([+-]?\d+)|([+-]?\d+)\s*(Atk|hp)\b|([+-]?\d+)\s*(eggs?|snouts?)\b|\b(Atk|hp)\b|\b(eggs?|snouts?)\b|\b(Piercing|Guard|Repel|Shielded|Bubble|Lifesteal|Ward(?:\s+\d+(?!\s*(?:eggs?|snouts?)\b))?)\b|(Play:|Play(?=\s+and\s+(?:rally|finale|start of round|when destroyed)\b)|Scout:|Chain(?:[—–-]\s*\d+\s+cards?)?:|Chain(?=\s*[—–-]\s*\d+\s+cards?\b)|Boost:|Boost(?=\s+\d|\s*[—-])|Surge:|Surge(?=\s+\d))|(Quest:|Reward:)|(Auto-use:|Use:|Rally:?|Finale:?|Start of round:?|When destroyed:?|Before combat:)|(\bsummon(?:s|ed|ing)?\b|\bbonus attacks?\b|\bstun(?:ned|s)?\b|\brecall(?:ed|s)?\b|\bsiphon(?:s|ed|ing)?\b)/gi;
 
 /**
  * Splits card description text into structured tokens for rich rendering:

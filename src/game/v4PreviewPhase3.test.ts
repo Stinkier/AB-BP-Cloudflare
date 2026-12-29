@@ -864,3 +864,134 @@ test('Bot AI plays V4 Preview matches cleanly including Night vision goggles, Re
   }
   assert.ok(steps > 10, 'Bot completed multi-round V4 simulation cleanly');
 });
+
+test('V4 Pre-release batch: Chain Lightning, Bomb patch, Professor pig, Chronicler pig', () => {
+  // 1. Chain Lightning (V4): targets any (birds, Nest, pigs, Castle), up to 3 separate targets, optional Skip/Done
+  const SCL4 = mk(true, 8, 'B');
+  const ownBird = put(SCL4, 'B', 1, 'chuck'); // 4|7
+  const enemyPig = put(SCL4, 'P', 1, 'foreman_pig');
+  const pigStartHp = enemyPig.hp;
+  const birdStartHp = ownBird.hp;
+  const castleStartHp = SCL4.players.P.hp;
+  const cl4Uid = give(SCL4, 'B', 'chain_lightning');
+  assert.equal(getActiveCard('chain_lightning', true)!.text, 'Deal -3 Hp, -2 Hp, and -1 Hp on up to 3 separate targets.');
+  ok(act(SCL4, 'B', { type: 'play', uid: cl4Uid }, 100));
+  assert.ok(SCL4.pending, 'V4 Chain Lightning opens step 1 prompt');
+  assert.equal(SCL4.pending!.ui?.stepIndex, 1);
+  assert.equal(SCL4.pending!.ui?.stepTotal, 3);
+  assert.ok(SCL4.pending!.options.some((o) => o.key === 'u:B:1'), 'can target own bird');
+  assert.ok(SCL4.pending!.options.some((o) => o.key === 'b:B'), 'can target own Nest');
+  assert.ok(SCL4.pending!.options.some((o) => o.key === 'u:P:1'), 'can target enemy pig');
+  assert.ok(SCL4.pending!.options.some((o) => o.key === 'b:P'), 'can target Castle');
+  assert.ok(SCL4.pending!.options.some((o) => o.key === 'skip:chain' && o.label === 'Skip'), 'step 1 offers Skip');
+  // Hit enemy pig for -3 Hp, then Castle for -2 Hp, then click Done (not forced to hit own bird/Nest)
+  ok(act(SCL4, 'B', { type: 'choose', key: 'u:P:1' }, 110));
+  assert.equal(SCL4.pending!.ui?.stepIndex, 2);
+  assert.ok(!SCL4.pending!.options.some((o) => o.key === 'u:P:1'), 'already struck target excluded');
+  assert.ok(SCL4.pending!.options.some((o) => o.key === 'skip:chain' && o.label === 'Done'), 'step 2 offers Done');
+  ok(act(SCL4, 'B', { type: 'choose', key: 'b:P' }, 120));
+  assert.equal(SCL4.pending!.ui?.stepIndex, 3);
+  ok(act(SCL4, 'B', { type: 'choose', key: 'skip:chain' }, 130));
+  assert.equal(SCL4.pending, null, 'Done stops Chain Lightning early');
+  assert.equal(enemyPig.hp, pigStartHp - 3, 'step 1 dealt -3 Hp');
+  assert.equal(SCL4.players.P.hp, castleStartHp - 2, 'step 2 dealt -2 Hp');
+  assert.equal(ownBird.hp, birdStartHp, 'own bird was not forced to take damage');
+
+  // V4 Chain Lightning can also Skip on step 0 without dealing any damage
+  const SCLSkip = mk(true, 8, 'B');
+  put(SCLSkip, 'P', 1, 'foreman_pig');
+  const nestBeforeSkip = SCLSkip.players.B.hp;
+  const clSkipUid = give(SCLSkip, 'B', 'chain_lightning');
+  ok(act(SCLSkip, 'B', { type: 'play', uid: clSkipUid }, 140));
+  ok(act(SCLSkip, 'B', { type: 'choose', key: 'skip:chain' }, 150));
+  assert.equal(SCLSkip.pending, null);
+  assert.equal(SCLSkip.players.B.hp, nestBeforeSkip);
+
+  // V3 Chain Lightning stays enemy-only without skip:chain
+  const SCL3 = mk(false, 8, 'B');
+  put(SCL3, 'B', 1, 'chuck');
+  put(SCL3, 'P', 1, 'foreman_pig');
+  const cl3Uid = give(SCL3, 'B', 'chain_lightning');
+  ok(act(SCL3, 'B', { type: 'play', uid: cl3Uid }, 160));
+  assert.ok(!SCL3.pending!.options.some((o) => o.key === 'u:B:1'), 'V3 cannot target own bird');
+  assert.ok(!SCL3.pending!.options.some((o) => o.key === 'b:B'), 'V3 cannot target own Nest');
+  assert.ok(!SCL3.pending!.options.some((o) => o.key === 'skip:chain'), 'V3 has no skip:chain');
+
+  // 2. Bomb patch (V4): 4 snouts, choose a target, deal -3 Hp to everything else
+  const SBP4 = mk(true, 8, 'P');
+  const savedPig = put(SBP4, 'P', 1, 'handsome_pig');
+  const otherPig = put(SBP4, 'P', 2, 'foreman_pig');
+  const birdTarget = put(SBP4, 'B', 1, 'chuck');
+  const savedPigHp = savedPig.hp;
+  const otherPigHp = otherPig.hp;
+  const birdHpBefore = birdTarget.hp;
+  const pBaseBefore = SBP4.players.P.hp;
+  const bBaseBefore = SBP4.players.B.hp;
+  const bp4Def = getActiveCard('bomb_patch', true)!;
+  assert.equal(bp4Def.cost, 4);
+  assert.equal(bp4Def.text, 'Choose a target. Deal -3 Hp to everything else.');
+  const bp4Uid = give(SBP4, 'P', 'bomb_patch');
+  ok(act(SBP4, 'P', { type: 'play', uid: bp4Uid, target: 'u:P:1' }, 200));
+  assert.equal(SBP4.eggs.P, 4, 'V4 Bomb patch costs 4 snouts');
+  assert.equal(savedPig.hp, savedPigHp, 'chosen target is spared');
+  assert.equal(otherPig.hp, otherPigHp - 3, 'other pig takes -3 Hp');
+  assert.equal(birdTarget.hp, birdHpBefore - 3, 'enemy bird takes -3 Hp');
+  assert.equal(SBP4.players.P.hp, pBaseBefore - 3, 'Castle takes -3 Hp');
+  assert.equal(SBP4.players.B.hp, bBaseBefore - 3, 'Nest takes -3 Hp');
+
+  // V4 Bomb patch is playable with NO pigs on board (targets base)
+  const SBP4Empty = mk(true, 8, 'P');
+  const pBaseEmpty = SBP4Empty.players.P.hp;
+  const bBaseEmpty = SBP4Empty.players.B.hp;
+  const bp4EmptyUid = give(SBP4Empty, 'P', 'bomb_patch');
+  ok(act(SBP4Empty, 'P', { type: 'play', uid: bp4EmptyUid, target: 'b:P' }, 210));
+  assert.equal(SBP4Empty.players.P.hp, pBaseEmpty, 'spared Castle takes 0');
+  assert.equal(SBP4Empty.players.B.hp, bBaseEmpty - 3, 'Nest takes -3 Hp');
+
+  // V3 Bomb patch stays 3 snouts and requires a pig
+  assert.equal(getActiveCard('bomb_patch', false)!.cost, 3);
+  assert.equal(getActiveCard('bomb_patch', false)!.text, 'If there is a pig, deal -3 Hp to everything.');
+
+  // 3. Professor pig (V4): 4 snouts 4|4, keeps Castle damage cap 1
+  const prof4 = getActiveCard('professor_pig', true)!;
+  assert.equal(prof4.cost, 4);
+  assert.equal(prof4.atk, 4);
+  assert.equal(prof4.hp, 4);
+  assert.equal(prof4.baseDmgCap, 1);
+  const prof3 = getActiveCard('professor_pig', false)!;
+  assert.equal(prof3.cost, 3);
+  assert.equal(prof3.atk, 3);
+  assert.equal(prof3.hp, 3);
+
+  // 4. Chronicler pig (V4): 4 snouts 2|5, Common, +1 snout when pig played in adjacent lane (no draw)
+  const chr4 = getActiveCard('chronicler_pig', true)!;
+  assert.equal(chr4.cost, 4);
+  assert.equal(chr4.atk, 2);
+  assert.equal(chr4.hp, 5);
+  assert.equal(chr4.rarity, 'C');
+  assert.equal(chr4.text, 'When a pig is played in an adjacent lane, gain +1 snout.');
+  const SCH4 = mk(true, 10, 'P');
+  SCH4.players.P.deck = [{ uid: ++SCH4.uidc, key: 'foreman_pig' }];
+  const chrUid = give(SCH4, 'P', 'chronicler_pig');
+  ok(act(SCH4, 'P', { type: 'play', uid: chrUid, lane: 2 }, 300));
+  assert.equal(SCH4.players.P.deck.length, 1, 'V4 Chronicler pig does NOT draw on Play');
+  const snoutsAfterChr = SCH4.eggs.P;
+  // Non-adjacent lane (lane 4): no +1 snout
+  const farPig = give(SCH4, 'P', 'handsome_pig');
+  const farCost = getActiveCard('handsome_pig', true)!.cost ?? 0;
+  SCH4.turn = 'P';
+  ok(act(SCH4, 'P', { type: 'play', uid: farPig, lane: 4 }, 310));
+  assert.equal(SCH4.eggs.P, snoutsAfterChr - farCost, 'non-adjacent lane does NOT grant +1 snout');
+  // Adjacent lane (lane 3): grants +1 snout!
+  const adjPig = give(SCH4, 'P', 'handsome_pig');
+  const snoutsBeforeAdj = SCH4.eggs.P;
+  SCH4.turn = 'P';
+  ok(act(SCH4, 'P', { type: 'play', uid: adjPig, lane: 3 }, 320));
+  assert.equal(SCH4.eggs.P, snoutsBeforeAdj - farCost + 1, 'adjacent lane grants +1 snout');
+
+  // V3 Chronicler pig stays 2|4 Play: draw a card.
+  const chr3 = getActiveCard('chronicler_pig', false)!;
+  assert.equal(chr3.hp, 4);
+  assert.equal(chr3.text, 'Play: draw a card.');
+});
+

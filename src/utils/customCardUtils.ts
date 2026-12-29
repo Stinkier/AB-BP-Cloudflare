@@ -8,6 +8,12 @@ import {
   type SigilType,
   type TraitKind,
 } from '../game/cards';
+import {
+  DEFAULT_EXPANSION_YEAR,
+  EXPANSION_YEARS,
+  type ExpansionYear,
+} from '../game/expansionYears';
+import { isWardOneValue } from './cardText';
 
 export interface CustomCardArtCrop {
   scale: number; // 0.5 .. 2.5
@@ -22,6 +28,7 @@ export interface CustomCardRecord {
   side: Side;
   type: CardType;
   rarity: Rarity;
+  expansionYear: ExpansionYear;
   token: boolean;
   cost: number;
   atk: number | null;
@@ -100,7 +107,7 @@ export const TRAIT_INSERT_SNIPPETS: InsertSnippet[] = [
   { label: 'Shielded', insert: 'Shielded', tone: 'trait-shielded', description: 'Inline Shielded icon + label' },
   { label: 'Bubble', insert: 'Bubble', tone: 'trait-bubble', description: 'Inline Sky-blue Bubble icon + label' },
   { label: 'Lifesteal', insert: 'Lifesteal', tone: 'trait-lifesteal', description: 'Inline Crimson Lifesteal icon + label' },
-  { label: 'Ward', insert: 'Ward 1', tone: 'trait-ward', description: 'Inline Amber Ward icon + label' },
+  { label: 'Ward', insert: 'Ward 1', tone: 'trait-ward', description: 'Plain solid golden hexagon inline Ward icon + label' },
 ];
 
 export const CARD_TEXT_MAX_LENGTH = 120;
@@ -155,6 +162,7 @@ export function createBlankCustomCard(side: Side = 'B', type: CardType = 'unit')
     side,
     type,
     rarity: 'R',
+    expansionYear: DEFAULT_EXPANSION_YEAR,
     token: false,
     cost: 3,
     atk: type === 'unit' ? 3 : null,
@@ -190,6 +198,10 @@ export function createCustomCardFromCatalog(card: PublicCard): CustomCardRecord 
     side: card.side,
     type: card.type,
     rarity: card.rarity,
+    expansionYear:
+      card.expansionYear && EXPANSION_YEARS.includes(card.expansionYear as ExpansionYear)
+        ? (card.expansionYear as ExpansionYear)
+        : DEFAULT_EXPANSION_YEAR,
     token: card.token,
     cost: card.cost,
     atk: card.atk,
@@ -210,13 +222,17 @@ export function createCustomCardFromCatalog(card: PublicCard): CustomCardRecord 
 
 export function customCardToPublicCard(rec: CustomCardRecord): PublicCard {
   const hasWard = rec.type === 'unit' && rec.traits.includes('ward');
-  const parsedWard = hasWard ? parseWardInput(rec.wardCost || '1') : null;
+  const rawWardCost = (rec.wardCost || '1').trim();
+  const isSpecial = rawWardCost.toLowerCase() === 'special';
+  const isOne = isWardOneValue(rawWardCost);
+  const parsedWard = hasWard ? (isSpecial ? null : parseWardInput(rawWardCost)) : null;
   return {
     name: rec.name.trim() || 'Untitled Card',
     side: rec.side,
     type: rec.type,
     cost: Math.max(0, Math.min(99, Number.isFinite(rec.cost) ? Math.round(rec.cost) : 0)),
     rarity: rec.rarity,
+    expansionYear: rec.token ? undefined : (rec.expansionYear || DEFAULT_EXPANSION_YEAR),
     atk: rec.type === 'unit' ? rec.atk : null,
     hp: rec.type === 'unit' ? (rec.hp ?? 1) : null,
     emoji: rec.emoji || (rec.side === 'P' ? '🐷' : '🐦'),
@@ -226,7 +242,7 @@ export function customCardToPublicCard(rec: CustomCardRecord): PublicCard {
     charges: rec.type === 'sigil' && rec.sigilType === 'charge' ? rec.charges : null,
     traits: rec.type === 'unit' ? rec.traits : [],
     ward: parsedWard,
-    wardText: hasWard ? (rec.wardCost || '1').trim() : null,
+    wardText: hasWard ? (isOne ? '1' : isSpecial ? 'special' : rawWardCost) : null,
     token: rec.token,
   };
 }
@@ -263,6 +279,10 @@ function sanitizeCardRecord(raw: unknown): CustomCardRecord | null {
     side,
     type,
     rarity,
+    expansionYear:
+      typeof o.expansionYear === 'string' && EXPANSION_YEARS.includes(o.expansionYear as ExpansionYear)
+        ? (o.expansionYear as ExpansionYear)
+        : DEFAULT_EXPANSION_YEAR,
     token: !!o.token,
     cost: typeof o.cost === 'number' && Number.isFinite(o.cost) ? Math.max(0, Math.min(99, Math.round(o.cost))) : 0,
     atk:
@@ -423,6 +443,7 @@ export function encodeCustomCardCode(rec: CustomCardRecord): { code: string; omi
     s: rec.side,
     t: rec.type,
     r: rec.rarity,
+    ey: rec.expansionYear,
     k: rec.token ? 1 : 0,
     c: rec.cost,
     a: rec.type === 'unit' ? rec.atk : null,
@@ -456,6 +477,7 @@ export function decodeCustomCardCode(raw: string): { ok: boolean; card?: CustomC
       side: p.s,
       type: p.t,
       rarity: p.r,
+      expansionYear: p.ey,
       token: !!p.k,
       cost: p.c,
       atk: p.a,

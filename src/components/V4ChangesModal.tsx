@@ -140,15 +140,6 @@ export function V4ChangesModal({ onClose }: V4ChangesModalProps) {
                 {visibleEntries.length} / {allEntries.length}
               </span>
             </div>
-            <button
-              type="button"
-              className="match-menu-close"
-              aria-label="Close Version 4 changes"
-              data-testid="btn-close-v4-changes"
-              onClick={handleClose}
-            >
-              ✕
-            </button>
           </div>
 
           <div className="v4c-filters">
@@ -206,7 +197,7 @@ export function V4ChangesModal({ onClose }: V4ChangesModalProps) {
                   type="text"
                   className="v4c-search-input"
                   placeholder="Search"
-                  aria-label="Search V4 changes"
+                  aria-label="Search Version 4 Balance Changes"
                   data-testid="v4c-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -328,16 +319,6 @@ export function V4ChangesModal({ onClose }: V4ChangesModalProps) {
               ) : (
                 <span className="v4c-new-card-tag">New in V4 Preview</span>
               )}
-
-              <button
-                type="button"
-                className="match-menu-close"
-                aria-label="Close card comparison"
-                data-testid="btn-close-v4c-compare"
-                onClick={handleCloseCompare}
-              >
-                ✕
-              </button>
             </div>
 
             <div className="v4c-compare-summary">
@@ -367,6 +348,15 @@ export function V4ChangesModal({ onClose }: V4ChangesModalProps) {
                 {compareEntry.note}
               </p>
             )}
+
+            <button
+              type="button"
+              className="match-menu-btn is-secondary"
+              data-testid="btn-close-v4c-compare"
+              onClick={handleCloseCompare}
+            >
+              Close
+            </button>
           </div>
         </div>
       )}

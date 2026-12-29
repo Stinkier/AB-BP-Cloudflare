@@ -1284,7 +1284,7 @@ test('Advanced Rules V2 B.3.1: Chuck as Bumblebee bonus attacks BEFORE Cloud cit
 
 test('Advanced Rules V2 B.1.3b: Righty triggers when React begins even if the initiating Egg bomb destroys Righty', () => {
   const S = mk(6);
-  put(S, 'P', 1, 'righty'); // 1|1: When the React phase begins, gain +2 snouts this round only.
+  put(S, 'P', 1, 'righty'); // 1|1: When the React phase begins, gain +2 snouts.
   const bomb = give(S, 'B', 'egg_bomb'); // 1-egg Trick: deal -2 Hp to any target
   const snoutsBefore = S.eggs.P;
 

@@ -634,17 +634,6 @@ export function DraftView({
           <div className="draft-info-box" onClick={(e) => e.stopPropagation()}>
             <div className="draft-info-head">
               <h2>Draft Mode Info</h2>
-              <button
-                type="button"
-                className="col-icon-close"
-                aria-label="Close info dialog"
-                onClick={() => {
-                  playUiPopupLeave();
-                  setInfoOpen(false);
-                }}
-              >
-                ✕
-              </button>
             </div>
 
             <div className="draft-info-body">
@@ -734,7 +723,7 @@ export function DraftView({
                 setInfoOpen(false);
               }}
             >
-              Got it
+              Close
             </button>
           </div>
         </div>
