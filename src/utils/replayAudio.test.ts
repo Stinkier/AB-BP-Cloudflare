@@ -67,7 +67,7 @@ function makeSampleReplay(): ReplayData {
     },
   ];
   return {
-    version: 1,
+    version: 2,
     gameId: 'replay-audio-order-test',
     mode: 'Standard (Bot)',
     date: '2026-12-17T00:00:00.000Z',

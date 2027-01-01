@@ -133,8 +133,10 @@ function CrossedSwordsSvg({ className = '' }: { className?: string }) {
   );
 }
 
-const BIRDS_SPRITE_SRC = '/Home%20screen%20Chuck.png';
-const PIGS_SPRITE_SRC = '/Home%20screen%20Helmet%20pig.webp';
+const BIRDS_IDLE_SPRITE_SRC = '/assets/aistudio/Red_Front_04fb10fc.webp';
+const BIRDS_SELECTED_SPRITE_SRC = '/assets/aistudio/Red_Yelling_Front_8c0256ed.webp';
+const PIGS_IDLE_SPRITE_SRC = '/assets/aistudio/Small_Pig_Front_ec6aca5c.webp';
+const PIGS_SELECTED_SPRITE_SRC = '/assets/aistudio/Small_Pig_Laughing_Front_ccb416bb.webp';
 
 const TUTORIAL_LEVELS = [
   { level: 1 as const, variant: 'tut-lvl-1' as const, title: 'LEVEL 1', sub: 'Getting Started' },
@@ -701,7 +703,11 @@ export function MainMenu({
                 }}
               >
                 <span className="menu-side-tile-art" aria-hidden="true">
-                  <img src={BIRDS_SPRITE_SRC} alt="" className="menu-side-sprite is-chuck" />
+                  <img
+                    src={sideChoice === 'B' ? BIRDS_SELECTED_SPRITE_SRC : BIRDS_IDLE_SPRITE_SRC}
+                    alt=""
+                    className="menu-side-sprite is-bird"
+                  />
                 </span>
                 <span className="menu-side-tile-label">Birds</span>
               </button>
@@ -717,7 +723,11 @@ export function MainMenu({
                 }}
               >
                 <span className="menu-side-tile-art" aria-hidden="true">
-                  <img src={PIGS_SPRITE_SRC} alt="" className="menu-side-sprite is-pig" />
+                  <img
+                    src={sideChoice === 'P' ? PIGS_SELECTED_SPRITE_SRC : PIGS_IDLE_SPRITE_SRC}
+                    alt=""
+                    className="menu-side-sprite is-pig"
+                  />
                 </span>
                 <span className="menu-side-tile-label">Pigs</span>
               </button>
@@ -765,9 +775,17 @@ export function MainMenu({
                   >
                     <span className="menu-side-tile-art" aria-hidden="true">
                       {opt.side === 'B' ? (
-                        <img src={BIRDS_SPRITE_SRC} alt="" className="menu-side-sprite is-chuck" />
+                        <img
+                          src={isSelected ? BIRDS_SELECTED_SPRITE_SRC : BIRDS_IDLE_SPRITE_SRC}
+                          alt=""
+                          className="menu-side-sprite is-bird"
+                        />
                       ) : opt.side === 'P' ? (
-                        <img src={PIGS_SPRITE_SRC} alt="" className="menu-side-sprite is-pig" />
+                        <img
+                          src={isSelected ? PIGS_SELECTED_SPRITE_SRC : PIGS_IDLE_SPRITE_SRC}
+                          alt=""
+                          className="menu-side-sprite is-pig"
+                        />
                       ) : (
                         <DiceSvg className="menu-side-dice-svg" />
                       )}
@@ -1187,46 +1205,46 @@ export function MainMenu({
                 </ReloadedButton>
               )}
 
-              <div className="menu-lobby-divider" role="separator">
-                <span>PRIVATE ROOM</span>
-              </div>
-
               <div className="menu-private-group" data-testid="private-create-box">
-                <button
-                  type="button"
-                  className="menu-btn menu-btn-secondary"
-                  data-testid="btn-create-private"
-                  disabled={searching}
-                  onClick={() => {
-                    const missingSingleton =
-                      isSingleton &&
-                      ((sideChoice === 'B' && !birdSingletonDeck) ||
-                        (sideChoice === 'P' && !pigSingletonDeck) ||
-                        (sideChoice === 'any' && (!birdSingletonDeck || !pigSingletonDeck)));
-                    guardPvpAction(() => onCreatePrivate(privateNoTimer), missingSingleton);
-                  }}
-                >
-                  {isDraft
-                    ? 'Create Private Draft Room'
-                    : isSingleton
-                      ? 'Create Private Singleton Room'
-                      : 'Create Private Room'}
-                </button>
-                <label className="menu-private-option" data-testid="label-no-timer">
-                  <input
-                    type="checkbox"
-                    data-testid="toggle-no-timer"
-                    checked={privateNoTimer}
+                <div className="menu-private-top-row">
+                  <ReloadedButton
+                    variant="create-room"
+                    testId="btn-create-private"
                     disabled={searching}
-                    onChange={(e) => {
-                      playUiTabSelect();
-                      setPrivateNoTimer(e.target.checked);
+                    onClick={() => {
+                      const missingSingleton =
+                        isSingleton &&
+                        ((sideChoice === 'B' && !birdSingletonDeck) ||
+                          (sideChoice === 'P' && !pigSingletonDeck) ||
+                          (sideChoice === 'any' && (!birdSingletonDeck || !pigSingletonDeck)));
+                      guardPvpAction(() => onCreatePrivate(privateNoTimer), missingSingleton);
                     }}
-                  />
-                  <span>Disable turn timers</span>
-                </label>
+                  >
+                    <span className="reloaded-label-primary reloaded-label-create-room">
+                      Create Room
+                    </span>
+                  </ReloadedButton>
 
-                <div className="join-row">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!privateNoTimer}
+                    data-testid="toggle-turn-timers"
+                    className={`menu-turn-timers-toggle ${!privateNoTimer ? 'is-on' : 'is-off'}`}
+                    disabled={searching}
+                    onClick={() => {
+                      playUiTabSelect();
+                      setPrivateNoTimer(!privateNoTimer);
+                    }}
+                  >
+                    <span className="menu-turn-timers-track" aria-hidden="true">
+                      <span className="menu-turn-timers-thumb" />
+                    </span>
+                    <span className="menu-turn-timers-label">Turn timers</span>
+                  </button>
+                </div>
+
+                <div className="join-row menu-private-join-row">
                   <input
                     id="code-input"
                     aria-label="Room code"

@@ -53,9 +53,9 @@ test('explicit release years and duplicate-name disambiguations match canonical 
   );
   assert.equal(
     getExpansionYear({ ...pub.grand_moff_tarkin_5, expansionYear: undefined }, 'grand_moff_tarkin_5'),
-    "'25"
+    "'20"
   );
-  assert.equal(pub.grand_moff_tarkin_5.expansionYear, "'25");
+  assert.equal(pub.grand_moff_tarkin_5.expansionYear, "'20");
 
   // V4 renames preserve canonical years
   const v4Pub = getActivePublicCards(true);

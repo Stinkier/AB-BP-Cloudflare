@@ -3,7 +3,8 @@ import type { PublicCard, Side, TraitKind } from '../game/cards';
 import type { ActiveEffect, PlayerView } from '../game/engine';
 import { getCardGlossaryItems, type QuestProgressInfo } from '../utils/cardGlossary';
 import { playUiPopupEnter, playUiPopupLeave, playUiTabSelect } from '../utils/audio';
-import { BirdEggSvg, FormattedDesc, FullCard, MiniCard, TraitIcon } from './CardVisuals';
+import { BirdEggSvg, FormattedDesc, FullCard, getCardRarityTier, MiniCard, TraitIcon } from './CardVisuals';
+import { IosTiltShinePill } from './IosTiltShinePill';
 import { SpriteActionButton } from './SpriteActionButton';
 
 export function ZoomModal({
@@ -162,6 +163,11 @@ export function ZoomModal({
             <div className="zoom-modal-box" onClick={(e) => e.stopPropagation()}>
               <FullCard card={card} cost={cost} atk={atk} hasAtk={hasAtk} hp={hp} cd={cd} traits={traits} isToken={isToken} />
             </div>
+
+            {(() => {
+              const tier = getCardRarityTier(card, isToken);
+              return tier === 'R' || tier === 'L' ? <IosTiltShinePill /> : null;
+            })()}
 
             {glossaryItems.length > 0 && (
               <section
@@ -609,7 +615,7 @@ export function EndModal({
             )}
 
             <SpriteActionButton
-              src="/btn-restart.png"
+              src={isDraftPostGame ? '/assets/aistudio/btn-next_235e5253.png' : '/btn-restart.png'}
               label={centerActionLabel}
               testId={isDraftPostGame && draftView && onNextUpgrade ? 'btn-next-upgrade' : 'btn-rematch'}
               className="classic-end-action-btn"

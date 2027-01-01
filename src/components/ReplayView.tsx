@@ -105,6 +105,7 @@ interface ReplayRecallFlyItem {
   dy: number;
   width: number;
   height: number;
+  startScale: number;
   durationMs: number;
 }
 
@@ -279,10 +280,10 @@ export function ReplayView({
   onExitReplay,
   onShowToast,
 }: ReplayViewProps) {
-  const resolvedCards = useMemo<Record<string, PublicCard>>(
-    () => getActivePublicCards(Boolean(replay.isV4Preview)),
-    [replay.isV4Preview]
-  );
+  const resolvedCards = useMemo<Record<string, PublicCard>>(() => {
+    const live = getActivePublicCards(Boolean(replay.isV4Preview));
+    return replay.cardDefs ? { ...live, ...replay.cardDefs } : live;
+  }, [replay.isV4Preview, replay.cardDefs]);
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [handModalTarget, setHandModalTarget] = useState<'top' | 'bottom' | null>(null);
@@ -572,6 +573,8 @@ export function ReplayView({
       const bottomHandEl = document.getElementById('replay-bottom-hand-row');
       const oppDeckEl = document.getElementById('opp-deck-slot');
       const lanesEl = document.getElementById('lanes-grid');
+      const totalOppRecalls = recallEvents.filter((rc) => !rc.vanished && rc.toOwner !== 'me').length;
+      let oppRecallIdx = 0;
 
       for (const rc of recallEvents) {
         const fromEl = document.getElementById(`slot-${rc.owner}-${rc.lane}`);
@@ -579,26 +582,72 @@ export function ReplayView({
         const fr = fromEl.getBoundingClientRect();
         const fromX = fr.left + fr.width / 2;
         const fromY = fr.top + fr.height / 2;
+        const fromCardW = Math.max(66, fr.width * 0.94);
 
         const toMe = rc.toOwner === 'me';
         let toX = fromX;
         let toY = toMe ? window.innerHeight - 72 : 46;
-        if (toMe && bottomHandEl) {
-          const hr = bottomHandEl.getBoundingClientRect();
-          toX = hr.left + hr.width / 2;
-          toY = hr.top + hr.height / 2;
+        let cardW = fromCardW;
+        let cardH = Math.max(48, cardW * (2.5 / 3.5));
+
+        if (rc.vanished) {
+          if (toMe && bottomHandEl) {
+            const hr = bottomHandEl.getBoundingClientRect();
+            toX = hr.left + hr.width / 2;
+            toY = hr.top + hr.height / 2;
+          } else if (!toMe) {
+            const refEl = oppDeckEl || lanesEl;
+            if (refEl) {
+              const or = refEl.getBoundingClientRect();
+              toX = lanesEl ? lanesEl.getBoundingClientRect().left + lanesEl.getBoundingClientRect().width / 2 : or.left + or.width / 2;
+              toY = Math.max(24, or.top - 12);
+            }
+          }
+        } else if (toMe && bottomHandEl) {
+          const destEl =
+            document.querySelector<HTMLElement>('#replay-bottom-hand-row .opp-hand-card:first-child') ||
+            bottomHandEl;
+          const cr = destEl.getBoundingClientRect();
+          if (cr.width > 0 && cr.height > 0) {
+            if (destEl.id === 'replay-bottom-hand-row') {
+              cardH = cr.height;
+              cardW = cardH * (3.5 / 2.5);
+            } else {
+              cardW = cr.width;
+              cardH = cr.height;
+            }
+          }
+          toX = cr.left + cr.width / 2;
+          toY = cr.top + cr.height / 2;
         } else if (!toMe) {
-          const refEl = oppDeckEl || lanesEl;
-          if (refEl) {
-            const or = refEl.getBoundingClientRect();
-            toX = lanesEl ? lanesEl.getBoundingClientRect().left + lanesEl.getBoundingClientRect().width / 2 : or.left + or.width / 2;
-            toY = Math.max(24, or.top - 12);
+          // New cards always enter the opponent's hand as the left-most card from the player's perspective.
+          const sideIdx = oppRecallIdx++;
+          const oppSlotIdx = Math.max(0, totalOppRecalls - 1 - sideIdx);
+          const oppCardEl =
+            document.getElementById(`opp-hand-card-${oppSlotIdx}`) ||
+            document.getElementById('opp-hand-card-0') ||
+            document.getElementById('opp-hand-row');
+          if (oppCardEl) {
+            const cr = oppCardEl.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0) {
+              if (oppCardEl.id === 'opp-hand-row') {
+                cardH = cr.height;
+                cardW = cardH * (3.5 / 2.5);
+              } else {
+                cardW = cr.width;
+                cardH = cr.height;
+              }
+            }
+            toX = cr.left + cr.width / 2;
+            toY = cr.top + cr.height / 2;
           }
         }
 
+        const startScale =
+          !rc.vanished && cardW > 0 && fromCardW > 0
+            ? Math.max(0.65, Math.min(2.4, fromCardW / cardW))
+            : 1;
         const id = fxIdRef.current++;
-        const cardW = Math.max(66, fr.width * 0.94);
-        const cardH = Math.max(48, cardW * (2.5 / 3.5));
 
         setRecallFlies((prev) => [
           ...prev,
@@ -614,6 +663,7 @@ export function ReplayView({
             dy: toY - fromY,
             width: cardW,
             height: cardH,
+            startScale,
             durationMs: dur,
           },
         ]);
@@ -623,7 +673,7 @@ export function ReplayView({
           () => {
             setRecallFlies((prev) => prev.filter((item) => item.id !== id));
           },
-          dur + 40
+          dur + 12
         );
       }
     },
@@ -1564,7 +1614,7 @@ export function ReplayView({
         return (
           <div
             key={rc.id}
-            className={`recall-fly-card ${rc.vanished ? 'is-vanished' : ''}`}
+            className={`recall-fly-card ${rc.vanished ? 'is-vanished' : ''}`.trim()}
             data-testid="recall-fly-card"
             style={{
               left: rc.fromX,
@@ -1573,10 +1623,13 @@ export function ReplayView({
               height: rc.height,
               ['--rc-dx' as string]: `${rc.dx}px`,
               ['--rc-dy' as string]: `${rc.dy}px`,
+              ['--rc-start-scale' as string]: rc.startScale.toFixed(3),
               ['--rc-dur' as string]: `${rc.durationMs}ms`,
             }}
           >
-            <MiniCard card={card} />
+            <div className="recall-fly-inner">
+              <MiniCard card={card} />
+            </div>
           </div>
         );
       })}

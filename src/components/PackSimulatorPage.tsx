@@ -45,6 +45,7 @@ import { BoosterPackCover } from './BoosterPackCover';
 import { PhysicalBoosterBox, ShowdownFivePackCluster } from './PackBundleVisuals';
 import { CardBack, FullCard, MiniCard } from './CardVisuals';
 import { ZoomModal } from './Modals';
+import { IosTiltShinePill } from './IosTiltShinePill';
 import { AudioIconButton } from './AudioControlsModal';
 import { PackBatchSummary } from './PackBatchSummary';
 import { PackSimInfoModal } from './PackSimInfoModal';
@@ -971,9 +972,6 @@ export function PackSimulatorPage({ visible, onClose, onOpenAudio }: PackSimulat
                       >
                         <CardBack side={nextCardToReveal?.card.side === 'P' ? 'P' : 'B'} />
                         <div className="pack-sim-card-back-overlay" aria-hidden="true">
-                          {isNextGuaranteedRare && (
-                            <span className="pack-sim-back-sub is-rare-plus">RARE+</span>
-                          )}
                           <span className="pack-sim-back-cta">Tap to Flip</span>
                         </div>
                       </div>
@@ -1025,6 +1023,9 @@ export function PackSimulatorPage({ visible, onClose, onOpenAudio }: PackSimulat
                     </span>
                   )}
                 </div>
+                {!useSimpleSummaryGrid && (currentPack.counts.R > 0 || currentPack.counts.L > 0) && (
+                  <IosTiltShinePill className="is-inline" />
+                )}
               </div>
             </div>
 

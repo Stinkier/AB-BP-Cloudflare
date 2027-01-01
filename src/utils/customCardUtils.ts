@@ -50,7 +50,7 @@ export const DEFAULT_ART_CROP: CustomCardArtCrop = {
   scale: 1,
   x: 0,
   y: 0,
-  bg: '#ffffff',
+  bg: 'transparent',
 };
 
 const STORAGE_KEY = 'abbp_custom_cards_v1';
@@ -264,7 +264,7 @@ function sanitizeCardRecord(raw: unknown): CustomCardRecord | null {
     scale: typeof cropRaw.scale === 'number' && Number.isFinite(cropRaw.scale) ? Math.max(0.5, Math.min(2.5, cropRaw.scale)) : 1,
     x: typeof cropRaw.x === 'number' && Number.isFinite(cropRaw.x) ? Math.max(-50, Math.min(50, cropRaw.x)) : 0,
     y: typeof cropRaw.y === 'number' && Number.isFinite(cropRaw.y) ? Math.max(-50, Math.min(50, cropRaw.y)) : 0,
-    bg: typeof cropRaw.bg === 'string' && cropRaw.bg.trim() ? cropRaw.bg : '#ffffff',
+    bg: typeof cropRaw.bg === 'string' && cropRaw.bg.trim() ? cropRaw.bg : 'transparent',
   };
   const countdown: number | '∞' =
     o.countdown === '∞'
@@ -455,7 +455,7 @@ export function encodeCustomCardCode(rec: CustomCardRecord): { code: string; omi
     wc: rec.traits.includes('ward') && rec.wardCost ? rec.wardCost : undefined,
     tx: rec.text,
     e: rec.emoji,
-    bg: rec.artCrop.bg !== '#ffffff' ? rec.artCrop.bg : undefined,
+    bg: rec.artCrop.bg !== 'transparent' ? rec.artCrop.bg : undefined,
   };
   return {
     code: `${CODE_PREFIX}${toBase64Url(JSON.stringify(payload))}`,
@@ -491,7 +491,7 @@ export function decodeCustomCardCode(raw: string): { ok: boolean; card?: CustomC
       artMode: 'emoji',
       emoji: p.e,
       imageDataUrl: null,
-      artCrop: { ...DEFAULT_ART_CROP, bg: typeof p.bg === 'string' ? p.bg : '#ffffff' },
+      artCrop: { ...DEFAULT_ART_CROP, bg: typeof p.bg === 'string' ? p.bg : 'transparent' },
       updatedAt: Date.now(),
     });
     if (!card) return { ok: false, error: 'Card code could not be parsed.' };

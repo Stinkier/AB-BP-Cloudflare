@@ -1357,4 +1357,268 @@ test('No-base-Atk units latch hasAtk once buffed and keep the Atk symbol even af
   assert.equal(view(S4, 'B').me.lanes[0]?.hasAtk, true, 'Base-Atk unit reduced to 0 keeps hasAtk=true');
 });
 
+test('triggered effects emit distinct fxGroups for sequential pauses while keeping simultaneous draws and attacks grouped', () => {
+  // 1. Two Rogue Leaders + drawing 1 card -> two basehits with DIFFERENT fxGroups
+  const S1 = mk(6);
+  put(S1, 'P', 1, 'rogue_leader');
+  put(S1, 'P', 3, 'rogue_leader');
+  takeEvents(S1);
+  enqueue(S1, [{ t: 'draw', side: 'P', n: 1 }]);
+  const rlTwoOne = takeEvents(S1).filter((e) => e.k === 'basehit' && e.side === 'B');
+  assert.equal(rlTwoOne.length, 2, 'Two Rogue Leaders deal -1 twice on 1 draw');
+  assert.ok(rlTwoOne[0].fxGroup !== undefined && rlTwoOne[1].fxGroup !== undefined);
+  assert.notEqual(rlTwoOne[0].fxGroup, rlTwoOne[1].fxGroup, 'Two Rogue Leaders must pause separately on 1 draw');
+  assert.equal(animHold(rlTwoOne), 2 * RULES.ANIM.HIT, 'animHold adds separate HIT waits for distinct fxGroups');
+
+  // 2. One Rogue Leader + drawing 2 cards simultaneously -> two basehits with the SAME fxGroup
+  const S2 = mk(6);
+  put(S2, 'P', 1, 'rogue_leader');
+  takeEvents(S2);
+  enqueue(S2, [{ t: 'draw', side: 'P', n: 2 }]);
+  const rlOneTwo = takeEvents(S2).filter((e) => e.k === 'basehit' && e.side === 'B');
+  assert.equal(rlOneTwo.length, 2, 'One Rogue Leader deals -1 twice on 2 simultaneous draws');
+  assert.equal(rlOneTwo[0].fxGroup, rlOneTwo[1].fxGroup, 'Simultaneous draws share fxGroup for one Rogue Leader');
+  assert.equal(animHold(rlOneTwo), RULES.ANIM.HIT, 'animHold coalesces same-fxGroup hits into one HIT wait');
+
+  // 3. Two Rogue Leaders + drawing 2 cards simultaneously -> grouped [g1, g1, g2, g2]
+  const S3 = mk(6);
+  put(S3, 'P', 1, 'rogue_leader');
+  put(S3, 'P', 3, 'rogue_leader');
+  takeEvents(S3);
+  enqueue(S3, [{ t: 'draw', side: 'P', n: 2 }]);
+  const rlTwoTwo = takeEvents(S3).filter((e) => e.k === 'basehit' && e.side === 'B');
+  assert.equal(rlTwoTwo.length, 4, 'Two Rogue Leaders deal 4 total -1 hits on 2 simultaneous draws');
+  assert.equal(rlTwoTwo[0].fxGroup, rlTwoTwo[1].fxGroup);
+  assert.equal(rlTwoTwo[2].fxGroup, rlTwoTwo[3].fxGroup);
+  assert.notEqual(rlTwoTwo[0].fxGroup, rlTwoTwo[2].fxGroup);
+  assert.equal(animHold(rlTwoTwo), 2 * RULES.ANIM.HIT);
+
+  // 4. Two Rally units at start of round -> distinct fxGroups on their statChange events
+  const S4 = mk(6);
+  put(S4, 'B', 1, 'red_optimus_prime');
+  put(S4, 'B', 2, 'space_red');
+  takeEvents(S4);
+  bothPass(S4, 500);
+  const rallyChanges = takeEvents(S4).filter(
+    (e) => e.k === 'statChange' && e.side === 'B' && (e.key === 'red_optimus_prime' || e.key === 'space_red') && (e.isIncrease || e.isDecrease)
+  );
+  assert.equal(rallyChanges.length, 2, 'Both Rally units emit statChange events');
+  assert.notEqual(rallyChanges[0].fxGroup, rallyChanges[1].fxGroup, 'Separate Rally triggers must have distinct fxGroups');
+
+  // 5. Space Chuck attacks and survives -> attack + direct hit share one fxGroup; -3 onAttackSurvive hit has a distinct fxGroup
+  const S5 = mk(6);
+  const sc = put(S5, 'B', 1, 'space_chuck');
+  put(S5, 'P', 1, 'minion_pig', { hp: 20 });
+  takeEvents(S5);
+  bothPass(S5, 600);
+  const scEvs = takeEvents(S5);
+  const atkIdx = scEvs.findIndex((e) => e.k === 'attack' && e.side === 'B' && e.lane === 1);
+  assert.ok(atkIdx >= 0, 'Space Chuck emits attack event');
+  const atkGroup = scEvs[atkIdx].fxGroup;
+  const scHits = scEvs.slice(atkIdx + 1).filter((e) => (e.k === 'hit' || e.k === 'basehit') && e.side === 'P');
+  assert.equal(scHits.length, 2, 'Space Chuck emits its attack hit and its separate -3 follow-up hit');
+  const directHit = scHits[0];
+  const followUpHit = scHits[1];
+  assert.equal(directHit.amount, sc.atk, 'First hit is Space Chuck normal attack damage');
+  assert.equal(followUpHit.amount, 3, 'Second hit is Space Chuck 3 damage onAttackSurvive');
+  assert.equal(directHit.fxGroup, atkGroup, 'Normal attack damage shares fxGroup with attack event');
+  assert.notEqual(followUpHit.fxGroup, atkGroup, 'Space Chuck 3 damage follow-up uses a distinct fxGroup');
+  const pairHold = animHold([scEvs[atkIdx], directHit, followUpHit]);
+  assert.equal(pairHold, RULES.ANIM.ATTACK + RULES.ANIM.HIT, 'animHold adds a HIT pause after Space Chuck attack for the 3-damage follow-up');
+});
+
+test('B.3.2 trigger order: multi-hit reactions follow combat lane order (normal & reversed), both-player draws sort together, and sigils resolve after birds/pigs', () => {
+  // 1. Broadcast AoE damage (golden_ducks / flower_sprouts) triggers unit reactions in combat lane order (1 -> 4), NOT reversed (4 -> 1)
+  const S1 = mk(6);
+  const b1 = put(S1, 'B', 1, 'berserker', { enteredSeq: 20, hp: 10 });
+  const b4 = put(S1, 'B', 4, 'berserker', { enteredSeq: 10, hp: 10 });
+  assert.ok(b1 && b4);
+  S1.log = [];
+  takeEvents(S1);
+  enqueue(S1, [{ t: 'dealDamage', scope: 'allUnits', amount: 1, side: 'P', src: 'Test AoE' }]);
+  const aoEOrder = takeEvents(S1)
+    .filter((e) => e.k === 'statChange' && e.side === 'B' && e.key === 'berserker' && e.isIncrease)
+    .map((e) => e.lane);
+  // Each Berserker triggers on ANY ally taking damage, so Lane 1's Berserker fires for both hits first or sorted per event
+  // Wait: verify the FIRST reaction comes from Lane 1 (NOT Lane 4)!
+  assert.equal(aoEOrder[0], 1, 'AoE reactions must resolve lane 1 before lane 4 (combat order)');
+  assert.equal(aoEOrder[1], 1, 'Second reaction for lane 1 Berserker runs before lane 4 Berserker');
+  assert.equal(aoEOrder[2], 4, 'Lane 4 Berserker resolves after lane 1 Berserker');
+
+  // 1b. Reversed combat round reverses AoE reaction order to 4 -> 1
+  const S1r = mk(6);
+  S1r.reverseCombatRound = S1r.round;
+  put(S1r, 'B', 1, 'berserker', { enteredSeq: 10, hp: 10 });
+  put(S1r, 'B', 4, 'berserker', { enteredSeq: 20, hp: 10 });
+  takeEvents(S1r);
+  enqueue(S1r, [{ t: 'dealDamage', scope: 'allUnits', amount: 1, side: 'P', src: 'Test AoE' }]);
+  const revAoEOrder = takeEvents(S1r)
+    .filter((e) => e.k === 'statChange' && e.side === 'B' && e.key === 'berserker' && e.isIncrease)
+    .map((e) => e.lane);
+  assert.equal(revAoEOrder[0], 4, 'Reversed combat round resolves lane 4 before lane 1');
+  assert.equal(revAoEOrder[1], 4);
+  assert.equal(revAoEOrder[2], 1);
+
+  // 2. Simultaneous both-player draw sorts ALL units across both players in combat lane order
+  const S2 = mk(6);
+  put(S2, 'B', 4, 'tricksters', { enteredSeq: 1 });
+  put(S2, 'P', 1, 'rogue_leader', { enteredSeq: 2 });
+  takeEvents(S2);
+  enqueue(S2, [{ t: 'draw', side: 'B', to: 'both', n: 1, sor: true }]);
+  const bothDrawEvs = takeEvents(S2).filter((e) => (e.k === 'basehit' && e.side === 'B') || (e.k === 'statChange' && e.key === 'tricksters' && e.isIncrease));
+  assert.equal(bothDrawEvs.length, 2);
+  assert.equal(bothDrawEvs[0].k, 'basehit', 'Pigs Rogue leader (lane 1) must resolve BEFORE Birds Tricksters (lane 4) on simultaneous draw');
+  assert.equal(bothDrawEvs[1].k, 'statChange', 'Birds Tricksters (lane 4) resolves after Pigs Rogue leader (lane 1)');
+
+  // 3. Simultaneous destruction: units (Finale / onOtherAllyDestroyed) resolve BEFORE Sigils (vengeful_crest / graveyard)
+  const S3 = mk(6);
+  S3.players.P.sigils[0] = { uid: ++S3.uidc, key: 'vengeful_crest', sigilType: 'countdown', cd: 2, enteredSeq: 1 };
+  S3.players.P.sigils[1] = { uid: ++S3.uidc, key: 'graveyard', sigilType: 'countdown', cd: 2, enteredSeq: 2 };
+  put(S3, 'P', 1, 'minion_pig', { hp: 1, enteredSeq: 10 });
+  put(S3, 'P', 4, 'chieftain', { hp: 5, enteredSeq: 20 });
+  takeEvents(S3);
+  enqueue(S3, [{ t: 'destroyTarget', scope: 'enemyUnit', side: 'B', choice: 'u:P:1' }]);
+  const destrEvs = takeEvents(S3).filter(
+    (e) =>
+      (e.k === 'statChange' && e.key === 'chieftain' && e.isIncrease) ||
+      (e.k === 'basehit' && e.side === 'B') ||
+      (e.k === 'unitEnter' && e.side === 'P' && e.lane === 1)
+  );
+  assert.equal(destrEvs.length, 3, 'Chieftain buff, Vengeful crest basehit, and Graveyard token should all emit');
+  assert.equal(destrEvs[0].k, 'statChange', 'Chieftain (unit) resolves BEFORE Vengeful crest & Graveyard (sigils)');
+  assert.equal(destrEvs[1].k, 'basehit', 'Vengeful crest (older sigil) resolves before Graveyard (newer sigil)');
+  assert.equal(destrEvs[2].k, 'unitEnter', 'Graveyard (newer sigil) resolves last');
+
+  // 4. Before combat: units resolve in combat lane order (1 -> 4), then sigils oldest-to-newest
+  const S4 = mk(6);
+  S4.players.P.sigils[0] = { uid: ++S4.uidc, key: 'pig_city', sigilType: 'countdown', cd: 2, enteredSeq: 1 };
+  S4.players.B.sigils[0] = { uid: ++S4.uidc, key: 'flower_sprouts', sigilType: 'countdown', cd: 2, enteredSeq: 2 };
+  put(S4, 'P', 4, 'porkatron', { enteredSeq: 5 });
+  put(S4, 'P', 1, 'porkatron', { enteredSeq: 10 });
+  S4.eggs.P = 2;
+  takeEvents(S4);
+  bothPass(S4, 700);
+  const bcEvs = takeEvents(S4).filter(
+    (e) => (e.k === 'statChange' && e.key === 'porkatron' && e.isIncrease) || e.k === 'hit'
+  );
+  assert.equal(bcEvs[0].k, 'statChange');
+  assert.equal(bcEvs[0].lane, 1, 'Porkatron in lane 1 triggers first despite newer enteredSeq');
+  assert.equal(bcEvs[1].k, 'statChange');
+  assert.equal(bcEvs[1].lane, 4, 'Porkatron in lane 4 triggers second');
+  assert.equal(bcEvs[2].k, 'statChange', 'Pig city (older sigil) triggers after both Porkatrons');
+  assert.equal(bcEvs[bcEvs.length - 1].k, 'hit', 'Flower sprouts (newer sigil) triggers after Pig city');
+});
+
+test('multi-target AoE animations stay simultaneous while chain and excess damage pause sequentially', () => {
+  // 1. Golden Duck: all pigs hit share one fxGroup
+  const S1 = mk(6);
+  put(S1, 'P', 1, 'minion_pig', { hp: 5 });
+  put(S1, 'P', 2, 'minion_pig', { hp: 5 });
+  put(S1, 'P', 4, 'minion_pig', { hp: 5 });
+  const gd = give(S1, 'B', 'golden_duck');
+  takeEvents(S1);
+  ok(act(S1, 'B', { type: 'play', uid: gd }, 801));
+  const gdHits = takeEvents(S1).filter((e) => e.k === 'hit' && e.side === 'P');
+  assert.equal(gdHits.length, 3);
+  assert.equal(new Set(gdHits.map((e) => e.fxGroup)).size, 1, 'Golden Duck hits all pigs simultaneously');
+  assert.equal(animHold(gdHits), RULES.ANIM.HIT);
+
+  // 2. TNTs + Knight: all birds and redirected Nest damage share one fxGroup
+  const S2 = mk(8);
+  S2.turn = 'P';
+  S2.first = 'P';
+  put(S2, 'B', 1, 'red', { hp: 10 });
+  put(S2, 'B', 2, 'knight', { hp: 10 });
+  put(S2, 'B', 3, 'chuck', { hp: 10 });
+  const tnts = give(S2, 'P', 'tnts');
+  takeEvents(S2);
+  ok(act(S2, 'P', { type: 'play', uid: tnts }, 802));
+  const tntHits = takeEvents(S2).filter((e) => (e.k === 'hit' || e.k === 'basehit') && e.side === 'B');
+  assert.equal(tntHits.length, 4, '3 bird hits + 1 redirected Nest hit to Knight');
+  assert.equal(new Set(tntHits.map((e) => e.fxGroup)).size, 1, 'TNTs deals all damage (incl. Knight redirect) in one fxGroup');
+  assert.equal(tntHits.filter((e) => e.k === 'hit' && e.lane === 2).length, 2, 'Knight takes both direct and redirected -3 hits');
+  assert.equal(animHold(tntHits), RULES.ANIM.HIT);
+
+  // 3. Flower sprouts: all birds and pigs take -1 in one fxGroup; Berserker triggers follow separately in combat lane order
+  const S3 = mk(6);
+  S3.players.B.sigils[0] = { uid: ++S3.uidc, key: 'flower_sprouts', sigilType: 'countdown', cd: 2, enteredSeq: 1 };
+  put(S3, 'B', 1, 'berserker', { hp: 10, enteredSeq: 20 });
+  put(S3, 'B', 4, 'berserker', { hp: 10, enteredSeq: 10 });
+  put(S3, 'P', 2, 'minion_pig', { hp: 5 });
+  takeEvents(S3);
+  bothPass(S3, 803);
+  const fsEvs = takeEvents(S3);
+  const fsHits = fsEvs.filter((e) => e.k === 'hit');
+  assert.equal(fsHits.length, 3, 'Flower sprouts hits all 3 units');
+  assert.equal(new Set(fsHits.map((e) => e.fxGroup)).size, 1, 'Flower sprouts deals -1 to all units simultaneously');
+  const fsHitGroup = fsHits[0].fxGroup;
+  const fsReact = fsEvs.filter((e) => e.k === 'statChange' && e.side === 'B' && e.key === 'berserker' && e.isIncrease);
+  assert.equal(fsReact[0].lane, 1, 'Lane 1 Berserker reacts before Lane 4');
+  assert.notEqual(fsReact[0].fxGroup, fsHitGroup, 'Post-damage trigger uses a distinct fxGroup from Flower sprouts');
+  assert.ok(fsReact.some((e) => e.lane === 4), 'Lane 4 Berserker also reacts');
+
+  // 4. Smoke bomb: primary target + splash hits share one fxGroup
+  const S4 = mk(8);
+  put(S4, 'P', 1, 'minion_pig', { hp: 10 });
+  put(S4, 'P', 2, 'minion_pig', { hp: 10 });
+  const sb = give(S4, 'B', 'smoke_bomb');
+  takeEvents(S4);
+  ok(act(S4, 'B', { type: 'play', uid: sb, target: 'u:P:1' }, 804));
+  const sbHits = takeEvents(S4).filter((e) => (e.k === 'hit' || e.k === 'basehit') && e.side === 'P');
+  assert.equal(sbHits.length, 3, 'Smoke bomb hits primary pig, other pig, and Castle');
+  assert.equal(new Set(sbHits.map((e) => e.fxGroup)).size, 1, 'Smoke bomb primary and splash damage animate simultaneously');
+  assert.equal(animHold(sbHits), RULES.ANIM.HIT);
+
+  // 5. Bowcaster V4: excess chain hits pigs one at a time (distinct fxGroups)
+  const S5 = mk(8);
+  S5.isV4Preview = true;
+  put(S5, 'P', 1, 'minion_pig', { hp: 2 });
+  put(S5, 'P', 2, 'minion_pig', { hp: 2 });
+  put(S5, 'P', 3, 'minion_pig', { hp: 10 });
+  const bc = give(S5, 'B', 'bowcaster');
+  takeEvents(S5);
+  ok(act(S5, 'B', { type: 'play', uid: bc, target: 'u:P:1' }, 805));
+  const bcHits = takeEvents(S5).filter((e) => e.k === 'hit' && e.side === 'P');
+  assert.equal(bcHits.length, 3, 'Bowcaster V4 chains across all 3 pigs');
+  assert.equal(new Set(bcHits.map((e) => e.fxGroup)).size, 3, 'Bowcaster V4 emits a distinct fxGroup for each chained pig');
+  assert.equal(animHold(bcHits), 3 * RULES.ANIM.HIT, 'Bowcaster V4 pauses separately for each chained hit');
+
+  // 6. Heroic strike: primary hit and excess base damage have distinct fxGroups
+  const S6 = mk(6);
+  put(S6, 'P', 1, 'minion_pig', { hp: 1 });
+  const hs = give(S6, 'B', 'heroic_strike');
+  takeEvents(S6);
+  ok(act(S6, 'B', { type: 'play', uid: hs, target: 'u:P:1' }, 806));
+  const hsHits = takeEvents(S6).filter((e) => (e.k === 'hit' || e.k === 'basehit') && e.side === 'P');
+  assert.equal(hsHits.length, 2, 'Heroic strike hits pig then deals excess to Castle');
+  assert.notEqual(hsHits[0].fxGroup, hsHits[1].fxGroup, 'Heroic strike excess damage pauses after primary hit');
+
+  // 7. The Toothswinger: excess damage to Nest pauses in a separate fxGroup from the primary bird hit
+  const S7 = mk(8);
+  S7.turn = 'P';
+  S7.first = 'P';
+  S7.players.P.sigils[0] = { uid: ++S7.uidc, key: 'the_toothswinger', sigilType: 'countdown', cd: 2, enteredSeq: 1 };
+  put(S7, 'B', 1, 'red', { hp: 1 });
+  const dyn = give(S7, 'P', 'glass_wood_and_tnt'); // 4 damage -> 3 excess to Nest
+  takeEvents(S7);
+  ok(act(S7, 'P', { type: 'play', uid: dyn, target: 'u:B:1' }, 807));
+  const tsHits = takeEvents(S7).filter((e) => (e.k === 'hit' || e.k === 'basehit') && e.side === 'B');
+  assert.equal(tsHits.length, 2, 'Bird hit + Toothswinger excess Nest hit');
+  assert.notEqual(tsHits[0].fxGroup, tsHits[1].fxGroup, 'Toothswinger excess hit uses a distinct fxGroup');
+
+  // 8. Firecrackers V4: all enemy hits + basehit share one fxGroup
+  const S8 = mk(8);
+  S8.turn = 'P';
+  S8.first = 'P';
+  S8.isV4Preview = true;
+  put(S8, 'B', 1, 'red', { hp: 10 });
+  put(S8, 'B', 2, 'chuck', { hp: 10 });
+  const fc = give(S8, 'P', 'firecrackers');
+  takeEvents(S8);
+  ok(act(S8, 'P', { type: 'play', uid: fc }, 808));
+  const fcHits = takeEvents(S8).filter((e) => (e.k === 'hit' || e.k === 'basehit') && e.side === 'B');
+  assert.ok(fcHits.length >= 2, 'Firecrackers V4 damages multiple enemies');
+  assert.equal(new Set(fcHits.map((e) => e.fxGroup)).size, 1, 'Firecrackers V4 deals all damage simultaneously');
+});
+
 

@@ -1,4 +1,5 @@
-import { CARDS, type Side, type TraitKind } from '../game/cards';
+import { CARDS, type PublicCard, type Side, type TraitKind } from '../game/cards';
+import { getActivePublicCards } from '../data/v4PreviewOverrides';
 import {
   act,
   tick,
@@ -15,22 +16,23 @@ import {
   type GameState,
   type UnitView,
 } from '../game/engine';
-import type {
-  ReplayDamageEntry,
-  ReplayData,
-  ReplayFormat,
-  ReplayHandCardSnapshot,
-  ReplayMode,
-  ReplayPhase,
-  ReplayRecorderMeta,
-  ReplayRecorderState,
-  ReplaySide,
-  ReplaySideSnapshot,
-  ReplaySigilSnapshot,
-  ReplaySnapshot,
-  ReplayStep,
-  ReplayUnitSnapshot,
-  ReplayWinCause,
+import {
+  REPLAY_FORMAT_VERSION,
+  type ReplayDamageEntry,
+  type ReplayData,
+  type ReplayFormat,
+  type ReplayHandCardSnapshot,
+  type ReplayMode,
+  type ReplayPhase,
+  type ReplayRecorderMeta,
+  type ReplayRecorderState,
+  type ReplaySide,
+  type ReplaySideSnapshot,
+  type ReplaySigilSnapshot,
+  type ReplaySnapshot,
+  type ReplayStep,
+  type ReplayUnitSnapshot,
+  type ReplayWinCause,
 } from './replayTypes';
 
 export function toReplaySide(side: Side): ReplaySide {
@@ -78,12 +80,16 @@ function extractUnitTraits(u: UnitView): TraitKind[] {
   return traits;
 }
 
-function cloneUnitSnapshot(u: UnitView | null): ReplayUnitSnapshot | null {
+function cloneUnitSnapshot(
+  u: UnitView | null,
+  activeCards: Record<string, PublicCard>
+): ReplayUnitSnapshot | null {
   if (!u) return null;
+  const k = u.copiedKey || u.key;
   return {
     uid: u.uid,
     key: u.key,
-    name: cardName(u.copiedKey || u.key),
+    name: activeCards[k]?.name || cardName(k),
     atk: u.atk,
     baseAtk: u.baseAtk,
     ...(u.hasAtk != null ? { hasAtk: u.hasAtk } : {}),
@@ -102,20 +108,21 @@ function cloneUnitSnapshot(u: UnitView | null): ReplayUnitSnapshot | null {
 function buildSideSnapshot(S: GameState, side: Side): ReplaySideSnapshot {
   const pv = view(S, side);
   const ps = S.players[side];
+  const activeCards = getActivePublicCards(Boolean(S.isV4Preview));
   const hand: ReplayHandCardSnapshot[] = pv.me.hand.map((c) => ({
     uid: c.uid,
     key: c.key,
-    name: cardName(c.key),
+    name: activeCards[c.key]?.name || cardName(c.key),
     cost: c.cost,
   }));
-  const lanes: (ReplayUnitSnapshot | null)[] = pv.me.lanes.map(cloneUnitSnapshot);
+  const lanes: (ReplayUnitSnapshot | null)[] = pv.me.lanes.map((u) => cloneUnitSnapshot(u, activeCards));
   const sigils: (ReplaySigilSnapshot | null)[] = pv.me.sigils.map((s, idx) => {
     if (!s) return null;
     const rawSigil = ps.sigils[idx];
     return {
       uid: rawSigil?.uid ?? idx + 1,
       key: s.key,
-      name: cardName(s.key),
+      name: activeCards[s.key]?.name || cardName(s.key),
       sigilType: s.sigilType,
       cd: s.cd,
       ...(s.progress != null ? { progress: s.progress } : {}),
@@ -644,7 +651,7 @@ export function createReplayRecorder(
   const firstPlayer = toReplaySide(initialState.first);
   const firstLine = firstPlayer === 'pigs' ? 'Pigs go first' : 'Birds go first';
   const recorder: ReplayRecorderState = {
-    version: 1,
+    version: REPLAY_FORMAT_VERSION,
     gameId: initialState.gameId,
     mode: formatReplayMode(meta.format, meta.vsBot),
     date: new Date(meta.now ?? initialState.ts ?? Date.now()).toISOString(),
@@ -912,7 +919,8 @@ function handleTraceEvent(
       const playerName = S.players[ev.side].name;
       const name = cardName(ev.cardKey);
       const reactPrefix = ev.inReact ? '⚡REACT: ' : '';
-      const baseCost = ev.baseCost ?? CARDS[ev.cardKey]?.cost ?? 0;
+      const activeCards = getActivePublicCards(Boolean(S.isV4Preview));
+      const baseCost = ev.baseCost ?? activeCards[ev.cardKey]?.cost ?? CARDS[ev.cardKey]?.cost ?? 0;
       const paidCost = ev.paidCost ?? baseCost;
       const costTag = paidCost !== baseCost ? ` (${paidCost}💰)` : '';
       let actionPart: string;
@@ -1194,11 +1202,44 @@ function deepFreeze<T>(obj: T): T {
   return obj;
 }
 
+function collectFrozenCardDefs(
+  steps: readonly ReplayStep[],
+  isV4Preview: boolean
+): Record<string, PublicCard> {
+  const primary = getActivePublicCards(isV4Preview);
+  const fallback = isV4Preview ? getActivePublicCards(false) : primary;
+  const defs: Record<string, PublicCard> = {};
+  const addKey = (key: string | undefined) => {
+    if (!key || defs[key]) return;
+    const def = primary[key] ?? fallback[key];
+    if (def) defs[key] = structuredClone(def);
+  };
+  for (const step of steps) {
+    if (step.mulliganSwap) {
+      addKey(step.mulliganSwap.oldKey);
+      addKey(step.mulliganSwap.newKey);
+    }
+    for (const side of [step.snapshot.pigs, step.snapshot.birds]) {
+      for (const h of side.hand) addKey(h.key);
+      for (const u of side.lanes) {
+        if (!u) continue;
+        addKey(u.key);
+        addKey(u.copiedKey);
+      }
+      for (const s of side.sigils) {
+        if (s) addKey(s.key);
+      }
+    }
+  }
+  return defs;
+}
+
 export function finalizeReplay(recorder: ReplayRecorderState, S?: GameState): ReplayData {
   if (S) syncReplayFinalOutcome(recorder, S);
   const clonedSteps: ReplayStep[] = structuredClone(recorder.steps);
+  const cardDefs = collectFrozenCardDefs(clonedSteps, Boolean(recorder.isV4Preview));
   const data: ReplayData = {
-    version: 1,
+    version: REPLAY_FORMAT_VERSION,
     gameId: recorder.gameId,
     mode: recorder.mode,
     date: recorder.date,
@@ -1210,6 +1251,7 @@ export function finalizeReplay(recorder: ReplayRecorderState, S?: GameState): Re
     ...(recorder.winCause ? { winCause: recorder.winCause } : {}),
     totalRounds: recorder.totalRounds,
     ...(recorder.isV4Preview ? { isV4Preview: true } : {}),
+    ...(Object.keys(cardDefs).length > 0 ? { cardDefs } : {}),
     steps: clonedSteps,
   };
   return deepFreeze(data);

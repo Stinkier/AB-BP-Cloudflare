@@ -202,7 +202,7 @@ export function BoardView({
     passLabel = myTurn && oppPassed ? 'Fight!' : view.passed[side] ? 'Passed' : 'Pass';
     passClass = !myTurn
       ? ''
-      : oppPassed || !view.me.hand.some((h) => h.ok)
+      : !view.me.hand.some((h) => h.ok)
         ? 'green'
         : 'yellow';
   }

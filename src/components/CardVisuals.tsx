@@ -9,6 +9,7 @@ import {
   stripStandaloneWardOne,
   type CardDescToken,
 } from '../utils/cardText';
+import { registerBorderShine } from '../utils/borderShineController';
 
 const SILVER_COIN_SRC = '/assets/aistudio/Blank_Silver_Shiny_Coin_4152c5b3.png';
 
@@ -622,7 +623,7 @@ export const MiniCard = React.memo(function MiniCard({
     >
       <div
         className={`card-art-fill ${!customImage ? `emoji-count-${emojiCount}` : ''}`.trim()}
-        style={artCrop?.bg ? { backgroundColor: artCrop.bg } : undefined}
+        style={artCrop?.bg && artCrop.bg !== 'transparent' ? { backgroundColor: artCrop.bg } : undefined}
       >
         {customImage ? (
           <img
@@ -924,10 +925,22 @@ export const FullCard = React.memo(function FullCard({
   const fallbackTitleScale = getTitleScale(card.name);
   const fallbackDescScale = getDescScale(effectiveText, hasCornerTraits ? traits.length : 0);
   const emojiCount = hasCustomImg ? 1 : countEmojiGraphemes(card.emoji);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const titleZoneRef = useRef<HTMLDivElement | null>(null);
   const titleNameRef = useRef<HTMLDivElement | null>(null);
   const descBoxRef = useRef<HTMLDivElement | null>(null);
   const descInnerRef = useRef<HTMLDivElement | null>(null);
+
+  const rarityCls = getCardRarityClass(card, isToken);
+  const rarityTier = getCardRarityTier(card, isToken);
+  const hasDynamicShine = rarityTier === 'R' || rarityTier === 'L';
+
+  useEffect(() => {
+    if (!hasDynamicShine) return;
+    const el = cardRef.current;
+    if (!el) return;
+    return registerBorderShine(el, rarityTier === 'L' ? 'legendary' : 'rare');
+  }, [hasDynamicShine, rarityTier]);
 
   // Lightweight one-shot rAF title fit for large virtualized grids (no ResizeObservers,
   // no synchronous useLayoutEffect reflows, only measures longer titles that might clip).
@@ -1089,15 +1102,18 @@ export const FullCard = React.memo(function FullCard({
       ? 'traits-right'
       : 'traits-split';
 
-  const rarityCls = getCardRarityClass(card, isToken);
-  const rarityTier = getCardRarityTier(card, isToken);
-
   return (
     <div
+      ref={hasDynamicShine ? cardRef : undefined}
       className={`full-card ${pig ? 'pig-card' : ''} ${rarityCls}`}
       data-testid="full-card"
       data-rarity={rarityTier}
     >
+      {hasDynamicShine && (
+        <div className={`full-card-border-shine is-${rarityTier.toLowerCase()}`} aria-hidden="true">
+          <div className="full-card-border-shine-light" />
+        </div>
+      )}
       <div className="full-card-inner">
         <div className="full-card-left">
           {!card.token && !isToken && rarityTier !== 'token' && (
@@ -1117,7 +1133,7 @@ export const FullCard = React.memo(function FullCard({
       <div className={`full-card-center ${centerLayoutClass}`}>
         <div
           className={`full-card-art-stage ${artDraggable && customImage ? 'is-draggable-art' : ''}`.trim()}
-          style={artCrop?.bg ? { backgroundColor: artCrop.bg } : undefined}
+          style={artCrop?.bg && artCrop.bg !== 'transparent' ? { backgroundColor: artCrop.bg } : undefined}
           onPointerDown={artDraggable && customImage ? onArtPointerDown : undefined}
         >
           {customImage ? (
@@ -1134,7 +1150,7 @@ export const FullCard = React.memo(function FullCard({
           ) : (
             <div
               className={`full-card-art emoji-count-${emojiCount}`}
-              style={artCrop?.bg ? { backgroundColor: artCrop.bg } : undefined}
+              style={artCrop?.bg && artCrop.bg !== 'transparent' ? { backgroundColor: artCrop.bg } : undefined}
             >
               <span className="full-card-emoji-run">{card.emoji}</span>
             </div>

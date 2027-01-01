@@ -57,7 +57,7 @@ function makeSnap(
 
 function makeReplay(steps: ReplayStep[]): ReplayData {
   return {
-    version: 1,
+    version: 2,
     gameId: 'anim-test-1',
     mode: 'Standard (Bot)',
     date: '2026-12-15T23:00:00.000Z',

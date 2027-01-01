@@ -1,4 +1,4 @@
-import type { ReplayData } from './replayTypes';
+import { REPLAY_FORMAT_VERSION, type ReplayData } from './replayTypes';
 
 const MAX_REPLAY_HISTORY = 20;
 
@@ -6,7 +6,7 @@ let lastCompletedReplay: ReplayData | null = null;
 const replayHistory: ReplayData[] = [];
 
 export function storeCompletedReplay(replay: ReplayData): void {
-  if (!replay || replay.version !== 1) return;
+  if (!replay || replay.version !== REPLAY_FORMAT_VERSION) return;
   lastCompletedReplay = replay;
   const existingIdx = replayHistory.findIndex((r) => r.gameId === replay.gameId);
   if (existingIdx >= 0) {

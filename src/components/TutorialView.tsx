@@ -402,7 +402,7 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
         return c && c.cost <= S.current.currentEggs;
       });
       const label: 'Pass' | 'Fight!' = forceLabel || (S.current.botHasPassed ? 'Fight!' : 'Pass');
-      const colorMode: 'green' | 'yellow' = label === 'Fight!' || !canPlayAny ? 'green' : 'yellow';
+      const colorMode: 'green' | 'yellow' = !canPlayAny ? 'green' : 'yellow';
       setPassBtn({ mode: colorMode, label });
       setReactBtn({ visible: false, enabled: false });
     },
@@ -516,7 +516,10 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
   }, []);
 
   const spawnRecallAnimation = useCallback((entries: { lane: number; key: string }[]) => {
-    const oppHandEl = document.getElementById('opp-hand-tab') || document.getElementById('opp-deck-slot');
+    const oppHandEl =
+      document.getElementById('opp-hand-card-0') ||
+      document.getElementById('opp-hand-tab') ||
+      document.getElementById('opp-deck-slot');
     const dur = scaleAnimMs(BASE_ANIM.RECALL, animSpeedRef.current);
     for (const entry of entries) {
       const fromEl = document.getElementById(`slot-opp-${entry.lane}`);
@@ -524,16 +527,22 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
       const fr = fromEl.getBoundingClientRect();
       const fromX = fr.left + fr.width / 2;
       const fromY = fr.top + fr.height / 2;
+      const fromCardW = Math.max(66, fr.width * 0.94);
       let toX = fromX;
       let toY = 48;
+      let cardW = fromCardW;
+      let cardH = Math.max(48, cardW * (2.5 / 3.5));
       if (oppHandEl) {
         const or = oppHandEl.getBoundingClientRect();
         toX = or.left + or.width / 2;
         toY = or.top + or.height / 2;
+        if (oppHandEl.id === 'opp-hand-card-0' && or.width > 0 && or.height > 0) {
+          cardW = or.width;
+          cardH = or.height;
+        }
       }
+      const startScale = cardW > 0 && fromCardW > 0 ? Math.max(0.65, Math.min(2.4, fromCardW / cardW)) : 1;
       const id = fxIdRef.current++;
-      const cardW = Math.max(66, fr.width * 0.94);
-      const cardH = Math.max(48, cardW * (2.5 / 3.5));
       setRecallFlies((prev) => [
         ...prev,
         {
@@ -547,12 +556,13 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
           dy: toY - fromY,
           width: cardW,
           height: cardH,
+          startScale,
           durationMs: dur,
         },
       ]);
       window.setTimeout(() => {
         setRecallFlies((prev) => prev.filter((r) => r.id !== id));
-      }, dur + 40);
+      }, dur + 12);
     }
   }, []);
 
@@ -2277,7 +2287,7 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
         return (
           <div
             key={rc.id}
-            className="recall-fly-card"
+            className={`recall-fly-card ${!rc.toMe ? 'is-compact-opp' : ''}`.trim()}
             data-testid="recall-fly-card"
             style={{
               left: rc.fromX,
@@ -2286,10 +2296,13 @@ export function TutorialView({ initialLevel, onExit }: TutorialViewProps) {
               height: rc.height,
               ['--rc-dx' as string]: `${rc.dx}px`,
               ['--rc-dy' as string]: `${rc.dy}px`,
+              ['--rc-start-scale' as string]: (rc.startScale ?? 1).toFixed(3),
               ['--rc-dur' as string]: `${rc.durationMs}ms`,
             }}
           >
-            {rc.toMe ? <MiniCard card={card} /> : <CardBack side={rc.side} />}
+            <div className="recall-fly-inner">
+              {rc.toMe ? <MiniCard card={card} /> : <CardBack side={rc.side} />}
+            </div>
           </div>
         );
       })}

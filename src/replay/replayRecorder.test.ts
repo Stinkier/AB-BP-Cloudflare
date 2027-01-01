@@ -108,7 +108,7 @@ test('captures starting hands, mulligan swaps, round starts, plays, combat, and 
   assert.equal(recordTracedAct(recorder, S, 'B', { type: 'concede' }, t0 + 900).ok, true);
 
   const replay = finalizeReplay(recorder, S);
-  assert.equal(replay.version, 1);
+  assert.equal(replay.version, 2);
   assert.equal(replay.mode, 'Standard (PvP)');
   assert.equal(replay.firstPlayer, 'pigs');
   assert.equal(replay.winner, 'pigs');

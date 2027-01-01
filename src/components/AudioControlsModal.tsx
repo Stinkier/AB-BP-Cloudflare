@@ -25,6 +25,13 @@ import {
   setAnimSpeed,
   subscribeAnimSpeed,
 } from '../utils/animSpeed';
+import {
+  getBorderShineEnabled,
+  isIosTiltPermissionNeeded,
+  requestTiltShinePermission,
+  setBorderShineEnabled,
+  subscribeBorderShineSettings,
+} from '../utils/borderShineController';
 import { SpriteActionButton } from './SpriteActionButton';
 
 function SpeakerSvg({ muted }: { muted: boolean }) {
@@ -82,6 +89,15 @@ export function useAnimSpeed(): number {
   const [speed, setSpeed] = useState<number>(() => getAnimSpeed());
   useEffect(() => subscribeAnimSpeed(setSpeed), []);
   return speed;
+}
+
+export function useBorderShineEnabled(): boolean {
+  const [enabled, setEnabled] = useState<boolean>(() => getBorderShineEnabled());
+  useEffect(() => {
+    const sync = () => setEnabled(getBorderShineEnabled());
+    return subscribeBorderShineSettings(sync);
+  }, []);
+  return enabled;
 }
 
 function SpeedBoltSvg() {
@@ -164,6 +180,7 @@ export function AudioIconButton({ onClick, className = '', testId = 'btn-audio-s
 export function AudioSlidersBlock() {
   const audio = useAudioSettings();
   const nowPlaying = useNowPlaying();
+  const borderShineEnabled = useBorderShineEnabled();
   const musicPct = audio.musicMuted ? 0 : Math.round(audio.musicVolume * 100);
   const sfxPct = audio.sfxMuted ? 0 : Math.round(audio.sfxVolume * 100);
 
@@ -284,6 +301,38 @@ export function AudioSlidersBlock() {
             <span className="audio-switch-thumb" />
           </span>
           <span className="audio-switch-state">{audio.backgroundPlay ? 'On' : 'Off'}</span>
+        </button>
+      </div>
+
+      <div className="audio-bg-toggle-row">
+        <div className="audio-bg-toggle-copy">
+          <span className="audio-bg-toggle-label" id="dynamic-shine-label">
+            Dynamic Card Shine
+          </span>
+          <span className="audio-bg-toggle-desc">
+            Metallic border reflection on Rare &amp; Legendary full cards
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={borderShineEnabled}
+          aria-labelledby="dynamic-shine-label"
+          data-testid="toggle-dynamic-card-shine"
+          className={`audio-switch-btn ${borderShineEnabled ? 'is-on' : 'is-off'}`}
+          onClick={() => {
+            playUiTabSelect();
+            const next = !borderShineEnabled;
+            if (next && isIosTiltPermissionNeeded()) {
+              void requestTiltShinePermission();
+            }
+            setBorderShineEnabled(next);
+          }}
+        >
+          <span className="audio-switch-track" aria-hidden="true">
+            <span className="audio-switch-thumb" />
+          </span>
+          <span className="audio-switch-state">{borderShineEnabled ? 'On' : 'Off'}</span>
         </button>
       </div>
     </div>

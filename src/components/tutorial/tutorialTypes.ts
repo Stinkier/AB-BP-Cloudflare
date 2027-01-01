@@ -131,6 +131,7 @@ export interface RecallFlyFx {
   dy: number;
   width: number;
   height: number;
+  startScale?: number;
   durationMs: number;
 }
 

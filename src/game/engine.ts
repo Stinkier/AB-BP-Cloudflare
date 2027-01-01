@@ -337,6 +337,7 @@ export interface GameEvent {
   fromSide?: Side;
   fromLane?: number;
   slot?: number;
+  fxGroup?: number;
   srcKind?: 'deck' | 'hand' | 'unit' | 'sigil' | 'discard';
   srcSide?: Side;
   srcLane?: number;
@@ -439,6 +440,7 @@ export interface Task extends TaskSpec {
   pickIndex?: number;
   pickTotal?: number;
   traceHook?: 'rally' | 'finale' | 'beforeCombat';
+  fxGroup?: number;
   traceSrc?: string;
   startingReactNow?: boolean;
   paladinHeal?: number;
@@ -461,6 +463,7 @@ export interface DeferredTriggerEntry {
   lane: number;
   seq: number;
   task: Task;
+  pairedAfter?: Task;
 }
 
 export interface NextCostMod {
@@ -1022,8 +1025,25 @@ export function filterEventsForSide(events: GameEvent[], side: Side): GameEvent[
   return events.filter((e) => e.k !== 'handCost' || e.side === side);
 }
 
+let fxGroupSeq = 0;
+let activeFxGroup: number | undefined;
+
+function withNewFxGroup<T>(fn: () => T): T {
+  const prevFx = activeFxGroup;
+  activeFxGroup = ++fxGroupSeq;
+  try {
+    return fn();
+  } finally {
+    activeFxGroup = prevFx;
+  }
+}
+
 function emit(S: GameState, ev: Omit<GameEvent, 'id'>) {
-  S.events.push({ id: S.evNext++, ...ev });
+  const stamped =
+    activeFxGroup !== undefined && ev.fxGroup === undefined && ev.k !== 'handCost'
+      ? { ...ev, fxGroup: activeFxGroup }
+      : ev;
+  S.events.push({ id: S.evNext++, ...stamped });
   if (S.events.length > 500) S.events.splice(0, 250);
   if (HAND_COST_TRIGGER_EVENTS.has(ev.k)) {
     emitLiveHandCosts(S);
@@ -1320,50 +1340,60 @@ export function takeEvents(S: GameState): GameEvent[] {
 }
 export function animHold(list: GameEvent[]): number {
   const A = RULES.ANIM;
+  const sameFx = (a: GameEvent, b: GameEvent) => a.fxGroup === b.fxGroup;
   let ms = 0;
   for (let i = 0; i < list.length; i++) {
-    const k = list[i].k;
+    const cur = list[i];
+    const k = cur.k;
     if (k === 'lane') ms += A.LANE;
     else if (k === 'attack') {
-      while (i + 1 < list.length && list[i + 1].k === 'attack') i++;
-      while (i + 1 < list.length && (list[i + 1].k === 'hit' || list[i + 1].k === 'basehit')) i++;
+      while (i + 1 < list.length && list[i + 1].k === 'attack' && sameFx(cur, list[i + 1])) i++;
+      while (i + 1 < list.length && (list[i + 1].k === 'hit' || list[i + 1].k === 'basehit') && sameFx(cur, list[i + 1])) i++;
       ms += A.ATTACK;
-    } else if (k === 'hit' || k === 'basehit') ms += A.HIT;
-    else if (k === 'statChange') {
-      let visible = !!(list[i].isIncrease || list[i].isDecrease);
-      while (i + 1 < list.length && list[i + 1].k === 'statChange') {
+    } else if (k === 'hit' || k === 'basehit') {
+      while (i + 1 < list.length && (list[i + 1].k === 'hit' || list[i + 1].k === 'basehit') && sameFx(cur, list[i + 1])) i++;
+      ms += A.HIT;
+    } else if (k === 'statChange') {
+      let visible = !!(cur.isIncrease || cur.isDecrease);
+      while (i + 1 < list.length && list[i + 1].k === 'statChange' && sameFx(cur, list[i + 1])) {
         i++;
         if (list[i].isIncrease || list[i].isDecrease) visible = true;
       }
-      if (visible && i + 1 < list.length) ms += 260;
+      if (visible && i + 1 < list.length) {
+        ms += list[i + 1].fxGroup !== cur.fxGroup ? 380 : 260;
+      }
     } else if (k === 'baseHeal') {
-      while (i + 1 < list.length && list[i + 1].k === 'baseHeal') i++;
-      if (i + 1 < list.length) ms += 220;
+      while (i + 1 < list.length && list[i + 1].k === 'baseHeal' && sameFx(cur, list[i + 1])) i++;
+      if (i + 1 < list.length) {
+        ms += list[i + 1].fxGroup !== cur.fxGroup ? 380 : 220;
+      }
     } else if (k === 'unitMove') {
-      while (i + 1 < list.length && list[i + 1].k === 'unitMove') i++;
+      while (i + 1 < list.length && list[i + 1].k === 'unitMove' && sameFx(cur, list[i + 1])) i++;
       ms += 180;
-    } else if (k === 'destroy') ms += A.DESTROY;
-    else if (k === 'sigilCd') {
-      while (i + 1 < list.length && list[i + 1].k === 'sigilCd') i++;
+    } else if (k === 'destroy') {
+      while (i + 1 < list.length && list[i + 1].k === 'destroy' && sameFx(cur, list[i + 1])) i++;
+      ms += A.DESTROY;
+    } else if (k === 'sigilCd') {
+      while (i + 1 < list.length && list[i + 1].k === 'sigilCd' && sameFx(cur, list[i + 1])) i++;
       ms += A.SIGIL_CD;
     } else if (k === 'sigilDestroy') {
-      while (i + 1 < list.length && list[i + 1].k === 'sigilDestroy') i++;
+      while (i + 1 < list.length && list[i + 1].k === 'sigilDestroy' && sameFx(cur, list[i + 1])) i++;
       ms += A.DESTROY;
     } else if (k === 'stun') {
-      while (i + 1 < list.length && list[i + 1].k === 'stun') i++;
+      while (i + 1 < list.length && list[i + 1].k === 'stun' && sameFx(cur, list[i + 1])) i++;
       ms += A.STUN;
     } else if (k === 'recall') {
-      while (i + 1 < list.length && list[i + 1].k === 'recall') i++;
+      while (i + 1 < list.length && list[i + 1].k === 'recall' && sameFx(cur, list[i + 1])) i++;
       ms += A.RECALL;
     } else if (k === 'unitEnter') ms += A.UNIT_ENTER;
     else if (k === 'sigilEnter') ms += A.SIGIL_ENTER;
     else if (k === 'trick') ms += A.TRICK;
     else if (k === 'questProgress' && list[i].completed) ms += A.QUEST_COMPLETE;
     else if (k === 'draw') {
-      let isSor = !!list[i].sor;
-      let countB = list[i].side === 'B' ? 1 : 0;
-      let countP = list[i].side === 'P' ? 1 : 0;
-      while (i + 1 < list.length && list[i + 1].k === 'draw') {
+      let isSor = !!cur.sor;
+      let countB = cur.side === 'B' ? 1 : 0;
+      let countP = cur.side === 'P' ? 1 : 0;
+      while (i + 1 < list.length && list[i + 1].k === 'draw' && sameFx(cur, list[i + 1])) {
         i++;
         if (list[i].sor) isSor = true;
         if (list[i].side === 'B') countB++;
@@ -1575,7 +1605,12 @@ function drawCardsList(
   n: number,
   quiet = false,
   sor = false,
-  opts: { fromBottom?: boolean; reveal?: boolean; deferOnDraw?: Task[] } = {}
+  opts: {
+    fromBottom?: boolean;
+    reveal?: boolean;
+    deferOnDraw?: Task[];
+    deferOnDrawEntries?: { entry: DeferredTriggerEntry; count: number }[];
+  } = {}
 ): CardInstance[] {
   const P = S.players[side];
   const drawn: CardInstance[] = [];
@@ -1620,14 +1655,29 @@ function drawCardsList(
           }
         }
       }
-      // Trigger onDrawCard listeners (Tricksters, Rogue leader) once per card drawn
-      const onDrawTasks: Task[] = [];
-      for (let k = 0; k < drawn.length; k++) {
-        onDrawTasks.push(...collectBoardTriggers(S, 'onDrawCard', { onlySide: side }));
-      }
-      if (onDrawTasks.length) {
-        if (opts.deferOnDraw) opts.deferOnDraw.push(...onDrawTasks);
-        else pushSeq(S, onDrawTasks);
+      // Trigger onDrawCard listeners (Tricksters, Rogue leader) once per card drawn.
+      // Group simultaneous draws per listener so drawing 2 cards with 1 Rogue leader fires
+      // both -1s simultaneously, while 2 distinct Rogue leaders trigger one after another.
+      if (drawn.length > 0) {
+        const entries = collectBoardTriggerEntries(S, 'onDrawCard', { onlySide: side });
+        if (opts.deferOnDrawEntries) {
+          for (const entry of entries) {
+            opts.deferOnDrawEntries.push({ entry, count: drawn.length });
+          }
+        } else {
+          const onDrawTasks: Task[] = [];
+          const listeners = sortTriggerEntries(entries, S.reverseCombatRound === S.round);
+          for (const listener of listeners) {
+            const listenerFxGroup = ++fxGroupSeq;
+            for (let k = 0; k < drawn.length; k++) {
+              onDrawTasks.push({ ...listener, fxGroup: listenerFxGroup });
+            }
+          }
+          if (onDrawTasks.length) {
+            if (opts.deferOnDraw) opts.deferOnDraw.push(...onDrawTasks);
+            else pushSeq(S, onDrawTasks);
+          }
+        }
       }
       traceEmit(S, {
         kind: 'draw',
@@ -2936,26 +2986,37 @@ function damageUnit(
   // Reactive damage triggers
   if (dmg > 0) {
     u.damageCount = (u.damageCount || 0) + 1;
-    const reactTasks: Task[] = [];
+    const uSeq = enterOrder(u);
+    const reactEntries: DeferredTriggerEntry[] = [];
     // Black ninja: after taking damage 3 times, destroy it
     if (ud.destroyAfterHits && u.damageCount >= ud.destroyAfterHits && survived) {
-      reactTasks.push({ t: 'destroyTarget', scope: 'self', side, lane, uid: u.uid, src: NAME(u, S) });
+      reactEntries.push({
+        kind: 'unit',
+        lane,
+        seq: uSeq,
+        task: { t: 'destroyTarget', scope: 'self', side, lane, uid: u.uid, src: NAME(u, S), sourceType: 'unit' },
+      });
     }
     if (ud.onTakeDamage) {
-      const task: Task = { ...ud.onTakeDamage, side, lane, uid: u.uid, src: NAME(u, S) };
+      const task: Task = { ...ud.onTakeDamage, side, lane, uid: u.uid, src: NAME(u, S), sourceType: 'unit' };
       if (!survived && task.t === 'bonusAttack' && canUnitAttack(S, side, u)) {
         const plan = makeAttack(S, side, lane, u, S.players[other(side)].lanes[lane - 1]);
         plan.sourceLifesteal = !!u.lifesteal;
         task.deadAttackPlan = plan;
       }
-      reactTasks.push(task);
+      reactEntries.push({ kind: 'unit', lane, seq: uSeq, task });
     }
     if (survived && ud.onTakeDamageSurvive) {
-      reactTasks.push({ ...ud.onTakeDamageSurvive, side, lane, uid: u.uid, src: NAME(u, S) });
+      reactEntries.push({
+        kind: 'unit',
+        lane,
+        seq: uSeq,
+        task: { ...ud.onTakeDamageSurvive, side, lane, uid: u.uid, src: NAME(u, S), sourceType: 'unit' },
+      });
     }
     // Board-wide ally damage listeners (Berserker, Luiz)
-    reactTasks.push(
-      ...collectBoardTriggers(S, 'onAnyAllyDamage', {
+    reactEntries.push(
+      ...collectBoardTriggerEntries(S, 'onAnyAllyDamage', {
         onlySide: side,
         targetSide: side,
         targetLane: lane,
@@ -2963,8 +3024,8 @@ function damageUnit(
       })
     );
     if (survived) {
-      reactTasks.push(
-        ...collectBoardTriggers(S, 'onAnyAllyDamageSurvive', {
+      reactEntries.push(
+        ...collectBoardTriggerEntries(S, 'onAnyAllyDamageSurvive', {
           onlySide: side,
           targetSide: side,
           targetLane: lane,
@@ -2975,90 +3036,107 @@ function damageUnit(
     const dealerSide = opts?.attackerSide ?? opts?.sourceSide;
     // Jabba the Hog: when you damage an enemy unit, reduce its Atk by dmg
     if (dealerSide && dealerSide !== side) {
-      const enemyDmgListeners = collectBoardTriggers(S, 'onAnyEnemyUnitDamaged', {
-        onlySide: dealerSide,
-        targetSide: side,
-        targetLane: lane,
-        targetUid: u.uid,
-        dmgDealt: dmg,
-      });
-      reactTasks.push(...enemyDmgListeners);
+      reactEntries.push(
+        ...collectBoardTriggerEntries(S, 'onAnyEnemyUnitDamaged', {
+          onlySide: dealerSide,
+          targetSide: side,
+          targetLane: lane,
+          targetUid: u.uid,
+          dmgDealt: dmg,
+        })
+      );
     }
-    if (opts?.attackerSide && (opts.attackerUid != null || opts.sourceLifesteal)) {
-      applyLifestealBase(S, opts.attackerSide, opts.attackerUid, dmg, {
-        sourceLifesteal: opts.sourceLifesteal,
-        sourceName: opts.sourceName || srcLabel,
-      });
-    } else if (opts?.sourceLifesteal && opts.sourceSide) {
-      applyLifestealBase(S, opts.sourceSide, undefined, dmg, {
-        sourceLifesteal: true,
-        sourceName: opts.sourceName || srcLabel,
-      });
-    }
+    const runLifesteal = () => {
+      if (opts?.attackerSide && (opts.attackerUid != null || opts.sourceLifesteal)) {
+        applyLifestealBase(S, opts.attackerSide, opts.attackerUid, dmg, {
+          sourceLifesteal: opts.sourceLifesteal,
+          sourceName: opts.sourceName || srcLabel,
+        });
+      } else if (opts?.sourceLifesteal && opts.sourceSide) {
+        applyLifestealBase(S, opts.sourceSide, undefined, dmg, {
+          sourceLifesteal: true,
+          sourceName: opts.sourceName || srcLabel,
+        });
+      }
+    };
+    if (activePostDamage) activePostDamage.push(runLifesteal);
+    else runLifesteal();
     if (opts?.attackerSide && opts.attackerUid != null) {
       const att = S.players[opts.attackerSide].lanes.find((x) => x && x.uid === opts.attackerUid);
       if (att) {
         const attLane = S.players[opts.attackerSide].lanes.findIndex((x) => x && x.uid === att.uid) + 1;
+        const attSeq = enterOrder(att);
         const ad = unitDef(att, S);
         if (ad.onDealDamage) {
-          reactTasks.push({ ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S) });
+          reactEntries.push({
+            kind: 'unit',
+            lane: attLane,
+            seq: attSeq,
+            task: { ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S), sourceType: 'unit' },
+          });
         }
         if (opts.attackerSide !== side && ad.onDamageEnemyUnit) {
-          reactTasks.push({
-            ...ad.onDamageEnemyUnit,
-            side: opts.attackerSide,
+          reactEntries.push({
+            kind: 'unit',
             lane: attLane,
-            uid: att.uid,
-            src: NAME(att, S),
-            targetSide: side,
-            targetLane: lane,
-            targetUid: u.uid,
+            seq: attSeq,
+            task: {
+              ...ad.onDamageEnemyUnit,
+              side: opts.attackerSide,
+              lane: attLane,
+              uid: att.uid,
+              src: NAME(att, S),
+              sourceType: 'unit',
+              targetSide: side,
+              targetLane: lane,
+              targetUid: u.uid,
+            },
           });
         }
         // Porcula / Dark shaman: when THIS destroys an enemy unit
         if (!survived && opts.attackerSide !== side && ad.onSelfDestroyEnemy) {
-          reactTasks.push({
-            ...ad.onSelfDestroyEnemy,
-            side: opts.attackerSide,
+          reactEntries.push({
+            kind: 'unit',
             lane: attLane,
-            uid: att.uid,
-            src: NAME(att, S),
+            seq: attSeq,
+            task: {
+              ...ad.onSelfDestroyEnemy,
+              side: opts.attackerSide,
+              lane: attLane,
+              uid: att.uid,
+              src: NAME(att, S),
+              sourceType: 'unit',
+            },
           });
         }
         // Terence as Heatwave: when this destroys a pig and survives, bonus attack
         if (!survived && opts.attackerSide !== side && effHp(S, opts.attackerSide, att) > 0 && ad.onSelfDestroyEnemySurvive) {
-          reactTasks.push({
-            ...ad.onSelfDestroyEnemySurvive,
-            side: opts.attackerSide,
+          reactEntries.push({
+            kind: 'unit',
             lane: attLane,
-            uid: att.uid,
-            src: NAME(att, S),
+            seq: attSeq,
+            task: {
+              ...ad.onSelfDestroyEnemySurvive,
+              side: opts.attackerSide,
+              lane: attLane,
+              uid: att.uid,
+              src: NAME(att, S),
+              sourceType: 'unit',
+            },
           });
         }
       }
     }
-    // The Toothswinger: when Pig deals excess damage to a bird, it goes to the Nest
+    // The Toothswinger: when Pig deals excess damage to a bird, it goes to the Nest (separate trigger/fxGroup)
     if (excess > 0 && side === 'B' && dealerSide === 'P' && !opts?.noToothswinger && hasSigil(S, 'P', 'the_toothswinger')) {
-      damageBase(S, 'B', excess, 'The Toothswinger (excess)', { sourceSide: 'P' });
+      const fireToothswinger = () =>
+        withNewFxGroup(() => {
+          damageBase(S, 'B', excess, 'The Toothswinger (excess)', { sourceSide: 'P' });
+        });
+      if (activePostDamage) activePostDamage.push(fireToothswinger);
+      else fireToothswinger();
     }
-    if (reactTasks.length) {
-      if (S.deferPlayCostTriggers) {
-        const uSeq = enterOrder(u);
-        for (const rt of reactTasks) {
-          const isUnit = rt.lane != null;
-          const rtUnit = isUnit && rt.side ? S.players[rt.side].lanes[rt.lane! - 1] : null;
-          const rtSig = !isUnit && rt.side && rt.uid != null ? S.players[rt.side].sigils.find((s) => s && s.uid === rt.uid) : null;
-          S.deferPlayCostTriggers.push({
-            kind: isUnit ? 'unit' : 'sigil',
-            lane: isUnit ? rt.lane! : 99,
-            seq: rtUnit ? enterOrder(rtUnit) : rtSig ? enterOrder(rtSig) : uSeq,
-            task: rt,
-          });
-        }
-      } else {
-        pushSeq(S, reactTasks);
-      }
-    }
+    recordOrPushEntries(S, reactEntries);
   }
   return { dealt: dmg, excess, killed: !survived };
 }
@@ -3135,7 +3213,12 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
         });
       }
       emitZeroBaseHit();
-      spendSigilCharge(S, 'B', auraIdx);
+      const spendAura = () => {
+        const curIdx = S.players.B.sigils.findIndex((s) => s && s.key === 'aura_of_fortitude');
+        if (curIdx >= 0) spendSigilCharge(S, 'B', curIdx);
+      };
+      if (activePostDamage) activePostDamage.push(spendAura);
+      else spendAura();
       const atkTasks = collectOnAttackBaseTasks(S, side, opts);
       if (atkTasks.length) pushSeq(S, atkTasks);
       return { dealt: 0 };
@@ -3192,15 +3275,10 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
   }
 
   if (S.players[side].hp > 0) {
-    const reactTasks: Task[] = [];
+    const reactEntries: DeferredTriggerEntry[] = [];
     if (dmg > 0) {
       // Bad hair Chuck: when the Nest takes damage, give this +2 Atk
-      const ownBaseEntries = collectBoardTriggerEntries(S, 'onOwnBaseDamage', { onlySide: side });
-      if (S.deferPlayCostTriggers) {
-        S.deferPlayCostTriggers.push(...ownBaseEntries);
-      } else {
-        reactTasks.push(...sortTriggerEntries(ownBaseEntries, S.reverseCombatRound === S.round));
-      }
+      reactEntries.push(...collectBoardTriggerEntries(S, 'onOwnBaseDamage', { onlySide: side }));
       if (opts?.attackerSide && (opts.attackerUid != null || opts.sourceLifesteal)) {
         applyLifestealBase(S, opts.attackerSide, opts.attackerUid, dmg, {
           sourceLifesteal: opts.sourceLifesteal,
@@ -3218,26 +3296,72 @@ function damageBase(S: GameState, side: Side, amount: number, srcLabel?: string,
           const attLane = S.players[opts.attackerSide].lanes.findIndex((x) => x && x.uid === att.uid) + 1;
           const ad = unitDef(att, S);
           if (ad.onDealDamage) {
-            reactTasks.push({ ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S) });
+            reactEntries.push({
+              kind: 'unit',
+              lane: attLane,
+              seq: enterOrder(att),
+              task: { ...ad.onDealDamage, side: opts.attackerSide, lane: attLane, uid: att.uid, src: NAME(att, S), sourceType: 'unit' },
+            });
           }
         }
       }
     }
     // Fire onAttackBase even if Shielded Nest / damage reduction brought attack damage to 0
-    reactTasks.push(...collectOnAttackBaseTasks(S, side, opts));
-    if (reactTasks.length) pushSeq(S, reactTasks);
+    for (const atkTask of collectOnAttackBaseTasks(S, side, opts)) {
+      const att = atkTask.side && atkTask.uid != null ? S.players[atkTask.side].lanes.find((x) => x && x.uid === atkTask.uid) : null;
+      reactEntries.push({
+        kind: 'unit',
+        lane: atkTask.lane ?? 99,
+        seq: att ? enterOrder(att) : 0,
+        task: { ...atkTask, sourceType: 'unit' },
+      });
+    }
+    recordOrPushEntries(S, reactEntries);
   }
   return { dealt: dmg };
 }
 
 const enterOrder = (x: { enteredSeq?: number; uid: number }) => x.enteredSeq ?? x.uid;
 
+let activeTriggerBatch: DeferredTriggerEntry[] | null = null;
+let activePostDamage: (() => void)[] | null = null;
+function collectDeferredTriggers<T>(S: GameState, fn: () => T): { result: T; entries: DeferredTriggerEntry[] } {
+  if (S.deferPlayCostTriggers || activeTriggerBatch) {
+    return { result: fn(), entries: [] };
+  }
+  const entries: DeferredTriggerEntry[] = [];
+  const postDmg: (() => void)[] = [];
+  activeTriggerBatch = entries;
+  activePostDamage = postDmg;
+  let result: T;
+  try {
+    result = fn();
+    activePostDamage = null;
+    for (const cb of postDmg) cb();
+  } finally {
+    activePostDamage = null;
+    activeTriggerBatch = null;
+  }
+  return { result, entries };
+}
+
+function recordOrPushEntries(S: GameState, entries: DeferredTriggerEntry[]) {
+  if (!entries.length) return;
+  if (S.deferPlayCostTriggers) {
+    S.deferPlayCostTriggers.push(...entries);
+  } else if (activeTriggerBatch) {
+    activeTriggerBatch.push(...entries);
+  } else {
+    pushSeq(S, sortTriggerEntries(entries, S.reverseCombatRound === S.round));
+  }
+}
+
 function sortTriggerEntries(entries: DeferredTriggerEntry[], reverseLanes = false): Task[] {
   const units = entries
     .filter((e) => e.kind === 'unit')
     .sort((a, b) => (reverseLanes ? b.lane - a.lane : a.lane - b.lane) || a.seq - b.seq);
   const sigils = entries.filter((e) => e.kind === 'sigil').sort((a, b) => a.seq - b.seq);
-  return [...units.map((e) => e.task), ...sigils.map((e) => e.task)];
+  return [...units, ...sigils].flatMap((e) => (e.pairedAfter ? [e.task, e.pairedAfter] : [e.task]));
 }
 
 function collectBoardTriggerEntries(
@@ -3384,13 +3508,13 @@ function destroyUnitsBatch(
   const revLanes = S.reverseCombatRound === S.round;
   dying.sort((a, b) => (revLanes ? b.lane - a.lane : a.lane - b.lane) || a.seq - b.seq);
 
-  const unitTasks: Task[] = [];
+  const triggerEntries: DeferredTriggerEntry[] = [];
   const actuallyDestroyed: { side: Side; lane: number; u: UnitInstance }[] = [];
   const hasChemSpill = !opts.noFinale && (hasSigil(S, 'B', 'chemical_spill') || hasSigil(S, 'P', 'chemical_spill'));
   const beforeDestroySnap = captureBoardSnap(S);
   const beforeDestroyEvId = S.evNext;
 
-  for (const { side, lane, u, snapAtk, snapLifesteal } of dying) {
+  for (const { side, lane, u, seq: uSeq, snapAtk, snapLifesteal } of dying) {
     const P = S.players[side];
     const origOwner: Side = u.stolenFrom ?? side;
     const origP = S.players[origOwner];
@@ -3435,53 +3559,79 @@ function destroyUnitsBatch(
           const nextAtk = Math.floor(prevAtk / 2);
           const nextHp = Math.floor(prevHp / 2);
           if (nextHp > 0) {
-            unitTasks.push({
-              t: 'hotDogVendorRevive',
-              side,
+            triggerEntries.push({
+              kind: 'unit',
               lane,
-              uid: u.uid,
-              key: u.key,
-              origKey: originalCardKey(u),
-              targetSide: origOwner,
-              token: u.token,
-              overrideAtk: nextAtk,
-              overrideHp: nextHp,
-              src: NAME(u, S),
-              traceHook: 'finale',
+              seq: uSeq,
+              task: {
+                t: 'hotDogVendorRevive',
+                side,
+                lane,
+                uid: u.uid,
+                key: u.key,
+                origKey: originalCardKey(u),
+                targetSide: origOwner,
+                token: u.token,
+                overrideAtk: nextAtk,
+                overrideHp: nextHp,
+                src: NAME(u, S),
+                sourceType: 'unit',
+                traceHook: 'finale',
+              },
             });
           }
         } else {
-          unitTasks.push({
-            ...d.death,
-            side,
+          triggerEntries.push({
+            kind: 'unit',
             lane,
-            uid: u.uid,
-            src: NAME(u, S),
-            sourceCardKey: u.copiedKey || u.key,
-            sourceType: 'unit',
-            selfAtk: snapAtk,
-            sourceLifesteal: snapLifesteal,
-            traceHook: 'finale',
-            ...(u.storedCard
-              ? { key: u.storedCard.key, targetUid: u.storedCard.uid, targetSide: u.storedCard.ownerSide }
-              : {}),
-            ...(u.linkedHandCardUid != null ? { linkedHandCardUid: u.linkedHandCardUid } : {}),
-          });
-          if (deferDiscardAfterFinale) {
-            unitTasks.push({
-              t: 'commitDiscard',
-              side: origOwner,
+            seq: uSeq,
+            task: {
+              ...d.death,
+              side,
+              lane,
               uid: u.uid,
-              key: originalCardKey(u),
-            });
-          }
+              src: NAME(u, S),
+              sourceCardKey: u.copiedKey || u.key,
+              sourceType: 'unit',
+              selfAtk: snapAtk,
+              sourceLifesteal: snapLifesteal,
+              traceHook: 'finale',
+              ...(u.storedCard
+                ? { key: u.storedCard.key, targetUid: u.storedCard.uid, targetSide: u.storedCard.ownerSide }
+                : {}),
+              ...(u.linkedHandCardUid != null ? { linkedHandCardUid: u.linkedHandCardUid } : {}),
+            },
+            ...(deferDiscardAfterFinale
+              ? {
+                  pairedAfter: {
+                    t: 'commitDiscard',
+                    side: origOwner,
+                    uid: u.uid,
+                    key: originalCardKey(u),
+                  },
+                }
+              : {}),
+          });
         }
       }
       if (u.reviveOnce) {
-        unitTasks.push({ t: 'reviveUnitNoAbility', side, lane, key: u.key, src: 'Second life' });
+        triggerEntries.push({
+          kind: 'unit',
+          lane,
+          seq: uSeq,
+          task: { t: 'reviveUnitNoAbility', side, lane, key: u.key, src: 'Second life', sourceType: 'unit' },
+        });
       }
       if (hasChemSpill) {
-        unitTasks.push({ t: 'dealDamage', scope: 'allUnits', amount: 1, side, lane, uid: u.uid, src: 'Chemical spill' });
+        const chemSig = (['B', 'P'] as Side[])
+          .flatMap((cs) => S.players[cs].sigils.filter((s): s is SigilInstance => !!s && s.key === 'chemical_spill'))
+          .sort((a, b) => enterOrder(a) - enterOrder(b))[0];
+        triggerEntries.push({
+          kind: 'sigil',
+          lane: 99,
+          seq: chemSig ? enterOrder(chemSig) : uSeq,
+          task: { t: 'dealDamage', scope: 'allUnits', amount: 1, side, lane, uid: u.uid, src: 'Chemical spill', sourceType: 'sigil' },
+        });
       }
     }
   }
@@ -3490,29 +3640,30 @@ function destroyUnitsBatch(
   // Trigger onDestroyEnemy (Dark shaman, Porcula, Thunder Chuck, Soldier pig),
   // onAllyDestroyed (Fake Chuck, Vengeful crest, Scrap machine), and onOtherAllyDestroyed (Chieftain, Cap'tn)
   for (const { side, lane, u } of actuallyDestroyed) {
-    const oppListeners = collectBoardTriggers(S, 'onDestroyEnemy', { onlySide: other(side) });
-    const allyListeners = collectBoardTriggers(S, 'onAllyDestroyed', {
-      onlySide: side,
-      excludeUid: u.uid,
-      targetSide: side,
-      targetLane: lane,
-      targetUid: u.uid,
-      key: u.key,
-      token: u.token,
-    });
-    const otherAllyListeners = collectBoardTriggers(S, 'onOtherAllyDestroyed', {
-      onlySide: side,
-      excludeUid: u.uid,
-      targetSide: side,
-      targetLane: lane,
-      targetUid: u.uid,
-      key: u.key,
-      token: u.token,
-    });
-    unitTasks.push(...oppListeners, ...allyListeners, ...otherAllyListeners);
+    triggerEntries.push(
+      ...collectBoardTriggerEntries(S, 'onDestroyEnemy', { onlySide: other(side) }),
+      ...collectBoardTriggerEntries(S, 'onAllyDestroyed', {
+        onlySide: side,
+        excludeUid: u.uid,
+        targetSide: side,
+        targetLane: lane,
+        targetUid: u.uid,
+        key: u.key,
+        token: u.token,
+      }),
+      ...collectBoardTriggerEntries(S, 'onOtherAllyDestroyed', {
+        onlySide: side,
+        excludeUid: u.uid,
+        targetSide: side,
+        targetLane: lane,
+        targetUid: u.uid,
+        key: u.key,
+        token: u.token,
+      })
+    );
   }
 
-  // Rule 3: sigils trigger AFTER birds/pigs, in the order they entered the board
+  // B.3.2b: sigils trigger AFTER all birds/pigs, in the order they entered the board
   const activeSigils: { side: Side; s: SigilInstance; seq: number }[] = [];
   for (const side of ['B', 'P'] as Side[]) {
     for (const s of S.players[side].sigils) {
@@ -3521,12 +3672,16 @@ function destroyUnitsBatch(
   }
   activeSigils.sort((a, b) => a.seq - b.seq);
 
-  const sigilTasks: Task[] = [];
-  for (const { side: sSide, s } of activeSigils) {
+  for (const { side: sSide, s, seq: sSeq } of activeSigils) {
     if (sSide === 'P' && s.key === 'graveyard') {
       for (const { side, lane, u } of actuallyDestroyed) {
         if (side === 'P' && !u.token) {
-          sigilTasks.push({ t: 'token', spec: 'pig_2_1', side, lane, here: true, src: activeCards(S)[s.key].name });
+          triggerEntries.push({
+            kind: 'sigil',
+            lane: 99,
+            seq: sSeq,
+            task: { t: 'token', spec: 'pig_2_1', side, lane, here: true, src: activeCards(S)[s.key].name, sourceType: 'sigil' },
+          });
         }
       }
     }
@@ -3551,37 +3706,26 @@ function destroyUnitsBatch(
           S.players.B.discard.push({ uid: s.uid, key: s.key });
           S.players.B.sigils[slotIdx] = null;
           log(S, `${activeCards(S)[s.key].name} Quest complete!`);
-          sigilTasks.push({ t: 'token', spec: 'bird_6_5', side: 'B', src: activeCards(S)[s.key].name });
+          triggerEntries.push({
+            kind: 'sigil',
+            lane: 99,
+            seq: sSeq,
+            task: { t: 'token', spec: 'bird_6_5', side: 'B', src: activeCards(S)[s.key].name, sourceType: 'sigil' },
+          });
         }
       }
     }
   }
-  const nextTasks: Task[] = [...unitTasks, ...sigilTasks];
   if (S.deferPlayCostTriggers) {
-    for (const ut of unitTasks) {
-      const isUnit = ut.lane != null;
-      const liveU = isUnit && ut.side ? S.players[ut.side].lanes[ut.lane! - 1] : null;
-      const deadMatch = dying.find((x) => x.u.uid === ut.uid);
-      const liveSig = !isUnit && ut.side && ut.uid != null ? S.players[ut.side].sigils.find((s) => s && s.uid === ut.uid) : null;
-      S.deferPlayCostTriggers.push({
-        kind: isUnit ? 'unit' : 'sigil',
-        lane: isUnit ? ut.lane! : 99,
-        seq: liveU ? enterOrder(liveU) : deadMatch ? deadMatch.seq : liveSig ? enterOrder(liveSig) : ut.uid ?? 0,
-        task: ut,
-      });
-    }
-    for (const st of sigilTasks) {
-      const liveSig = st.side && st.uid != null ? S.players[st.side].sigils.find((s) => s && s.uid === st.uid) : null;
-      S.deferPlayCostTriggers.push({
-        kind: 'sigil',
-        lane: 99,
-        seq: liveSig ? enterOrder(liveSig) : st.uid ?? 0,
-        task: st,
-      });
-    }
+    S.deferPlayCostTriggers.push(...triggerEntries);
     if (allUnits(S).length > 0) pushSeq(S, [{ t: 'deathCheck' }]);
     return;
   }
+  if (activeTriggerBatch) {
+    activeTriggerBatch.push(...triggerEntries);
+    return;
+  }
+  const nextTasks = sortTriggerEntries(triggerEntries, S.reverseCombatRound === S.round);
   // If a passive buffer died in this batch, schedule a separate deathCheck event so newly lethal units die in a 2nd batch
   if (allUnits(S).length > 0) nextTasks.push({ t: 'deathCheck' });
   if (nextTasks.length) pushSeq(S, nextTasks);
@@ -4043,6 +4187,7 @@ function makeAttack(S: GameState, side: Side, lane: number, u: UnitInstance, ene
 
 function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
   if (a.amount <= 0) return;
+  const { entries: deferredAttackEntries } = collectDeferredTriggers(S, () => {
   const d = other(a.side);
   const dmgOpts: DamageOpts = {
     isCombat: true,
@@ -4182,24 +4327,40 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
     }
   }
 
-  // Attack-related triggers
-  const triggerTasks: Task[] = [];
+  // Attack-related triggers (collected and sorted in B.3.2 order)
+  const triggerEntries: DeferredTriggerEntry[] = [];
   const attUnit = S.players[a.side].lanes.find((x) => x && x.uid === a.uid);
   const attLane = attUnit ? S.players[a.side].lanes.findIndex((x) => x && x.uid === attUnit.uid) + 1 : a.lane;
   if (attUnit) {
     const ad = unitDef(attUnit, S);
+    const attSeq = enterOrder(attUnit);
     if (ad.onAttack) {
-      triggerTasks.push({ ...ad.onAttack, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name });
+      triggerEntries.push({
+        kind: 'unit',
+        lane: attLane,
+        seq: attSeq,
+        task: { ...ad.onAttack, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name, sourceType: 'unit' },
+      });
     }
     if (ad.onAttackSurvive && effHp(S, a.side, attUnit) > 0) {
-      triggerTasks.push({ ...ad.onAttackSurvive, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name });
+      triggerEntries.push({
+        kind: 'unit',
+        lane: attLane,
+        seq: attSeq,
+        task: { ...ad.onAttackSurvive, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name, sourceType: 'unit' },
+      });
     }
     if (ad.onAfterAttack) {
-      triggerTasks.push({ ...ad.onAfterAttack, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name });
+      triggerEntries.push({
+        kind: 'unit',
+        lane: attLane,
+        seq: attSeq,
+        task: { ...ad.onAfterAttack, side: a.side, lane: attLane, uid: attUnit.uid, src: a.name, sourceType: 'unit' },
+      });
     }
   }
   // Warhog: when another pig attacks, deal -1 Hp to any birds in this lane
-  triggerTasks.push(...collectBoardTriggers(S, 'onAllyAttack', { onlySide: a.side, excludeUid: a.uid }));
+  triggerEntries.push(...collectBoardTriggerEntries(S, 'onAllyAttack', { onlySide: a.side, excludeUid: a.uid }));
 
   // Defender-specific attack triggers (Mirror reflection, Darth Moar, Hambo)
   const seenDef = new Set<number>();
@@ -4210,11 +4371,16 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
     if (defUnit && defUnit.uid === def.uid) {
       const dd = unitDef(defUnit, S);
       if (dd.onAfterAttacked) {
-        triggerTasks.push({ ...dd.onAfterAttacked, side: def.side, lane: def.lane, uid: def.uid, src: NAME(defUnit, S) });
+        triggerEntries.push({
+          kind: 'unit',
+          lane: def.lane,
+          seq: enterOrder(defUnit),
+          task: { ...dd.onAfterAttacked, side: def.side, lane: def.lane, uid: def.uid, src: NAME(defUnit, S), sourceType: 'unit' },
+        });
       }
       // Darth Moar: when a pig attacks a bird, destroy that bird
-      triggerTasks.push(
-        ...collectBoardTriggers(S, 'onAllyAttackUnit', {
+      triggerEntries.push(
+        ...collectBoardTriggerEntries(S, 'onAllyAttackUnit', {
           onlySide: a.side,
           targetSide: def.side,
           targetLane: def.lane,
@@ -4223,8 +4389,8 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
       );
     }
     // Hambo: when a bird attacks a pig, deal -1 Hp to the Nest
-    triggerTasks.push(
-      ...collectBoardTriggers(S, 'onEnemyAttackUnit', {
+    triggerEntries.push(
+      ...collectBoardTriggerEntries(S, 'onEnemyAttackUnit', {
         onlySide: def.side,
         targetSide: def.side,
         targetLane: def.lane,
@@ -4232,7 +4398,7 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
       })
     );
   }
-  if (triggerTasks.length) pushSeq(S, triggerTasks);
+  recordOrPushEntries(S, triggerEntries);
 
   // Double attack (Blu and Jewel)
   if (a.doubleAttack && !repeatPass && !S.winner) {
@@ -4242,6 +4408,10 @@ function applyAttack(S: GameState, a: PlannedAttack, repeatPass = false) {
       const curEnemy = S.players[d].lanes[curLane - 1];
       applyAttack(S, makeAttack(S, a.side, curLane, stillHere, curEnemy), true);
     }
+  }
+  });
+  if (deferredAttackEntries.length) {
+    pushSeq(S, sortTriggerEntries(deferredAttackEntries, S.reverseCombatRound === S.round));
   }
 }
 
@@ -5597,7 +5767,12 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     if (up && canUnitAttack(S, 'P', up)) plan.push(makeAttack(S, 'P', L, up, ub));
     if (plan.length) emit(S, { k: 'lane', lane: L });
     for (const a of plan) emit(S, { k: 'attack', side: a.side, lane: L, tgt: a.hitUnit ? 'unit' : 'base' });
-    for (const a of plan) applyAttack(S, a);
+    const { entries: laneTriggers } = collectDeferredTriggers(S, () => {
+      for (const a of plan) applyAttack(S, a);
+    });
+    if (laneTriggers.length) {
+      pushSeq(S, sortTriggerEntries(laneTriggers, S.reverseCombatRound === S.round));
+    }
   },
 
   bonusAttack(S, t) {
@@ -5953,7 +6128,11 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       pushThenTasks(S, t);
       return;
     }
-    const drawForSide = (targetSide: Side, deferOnDraw?: Task[]) => {
+    const drawForSide = (
+      targetSide: Side,
+      deferOnDraw?: Task[],
+      deferOnDrawEntries?: { entry: DeferredTriggerEntry; count: number }[]
+    ) => {
       let count = t.n ?? 1;
       if (t.untilHand != null) {
         count = Math.max(0, t.untilHand - S.players[targetSide].hand.length);
@@ -5967,6 +6146,7 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               fromBottom: !!t.fromBottom,
               reveal: !!t.reveal,
               deferOnDraw,
+              deferOnDrawEntries,
             })
           : [];
       for (const c of drawn) {
@@ -5995,10 +6175,26 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       }
     };
     if (t.to === 'both') {
-      const deferredOnDraw: Task[] = [];
-      drawForSide(side, deferredOnDraw);
-      if (!S.winner) drawForSide(other(side), deferredOnDraw);
-      if (deferredOnDraw.length) pushSeq(S, deferredOnDraw);
+      const rawOnDraw: { entry: DeferredTriggerEntry; count: number }[] = [];
+      drawForSide(side, undefined, rawOnDraw);
+      if (!S.winner) drawForSide(other(side), undefined, rawOnDraw);
+      if (rawOnDraw.length) {
+        const revLanes = S.reverseCombatRound === S.round;
+        const unitDraws = rawOnDraw
+          .filter((x) => x.entry.kind === 'unit')
+          .sort((a, b) => (revLanes ? b.entry.lane - a.entry.lane : a.entry.lane - b.entry.lane) || a.entry.seq - b.entry.seq);
+        const sigilDraws = rawOnDraw
+          .filter((x) => x.entry.kind === 'sigil')
+          .sort((a, b) => a.entry.seq - b.entry.seq);
+        const deferredOnDraw: Task[] = [];
+        for (const item of [...unitDraws, ...sigilDraws]) {
+          const listenerFxGroup = ++fxGroupSeq;
+          for (let k = 0; k < item.count; k++) {
+            deferredOnDraw.push({ ...item.entry.task, fxGroup: listenerFxGroup });
+          }
+        }
+        if (deferredOnDraw.length) pushSeq(S, deferredOnDraw);
+      }
     } else if (t.to === 'enemy') {
       drawForSide(other(side));
     } else {
@@ -6286,7 +6482,9 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
               side,
               prompt: t.damageEverythingElse
                 ? `${srcName}: choose a target to spare from -${finalAmt} Hp to everything else`
-                : `${srcName}: choose a target for ${finalAmt} damage`,
+                : t.siphon
+                  ? `${srcName}: choose a target to Siphon ${finalAmt} Hp from`
+                  : `${srcName}: choose a target for ${finalAmt} damage`,
               options: opts,
             },
           };
@@ -6303,90 +6501,104 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
       const parts = choice.split(':');
       let killed = false;
       let totalSiphonDealt = 0;
-      if (t.damageEverythingElse) {
-        for (const s of [side, opp] as Side[]) {
-          for (const { lane } of unitsOf(S, s)) {
-            if (unitKey(s, lane) !== choice) {
-              const dr = damageUnit(S, s, lane, finalAmt, srcName, dmgCtx);
-              totalSiphonDealt += dr.dealt;
+      const runPrimaryAndSplash = () => {
+        if (parts[0] === 'u') {
+          const ts = parts[1] as Side;
+          const tl = +parts[2];
+          if (t.destroyIfCond && evalCondition(S, side, { lane: t.lane, uid: t.uid }, t.destroyIfCond, t.destroyIfCondVal)) {
+            destroyUnit(S, ts, tl);
+            killed = true;
+          } else {
+            const res = damageUnit(S, ts, tl, finalAmt, srcName, {
+              ...dmgCtx,
+              floorHp: t.floorHp,
+            });
+            totalSiphonDealt += res.dealt;
+            killed = res.killed;
+            const targetUnit = S.players[ts].lanes[tl - 1];
+            if (targetUnit) {
+              if (t.atk) {
+                applyAtkMod(S, ts, targetUnit, { kind: 'add', amount: t.atk });
+                pushUnitEffect(targetUnit, { source: srcName, text: formatStatEffect(t.atk, 0) });
+                log(S, `${NAME(targetUnit, S)} gets ${formatStatEffect(t.atk, 0)}.`);
+              }
+              if (t.rallySelfDmg) {
+                targetUnit.rallySelfDmg = (targetUnit.rallySelfDmg || 0) + t.rallySelfDmg;
+                log(S, `${NAME(targetUnit, S)} gains "Rally: deal -${t.rallySelfDmg} Hp to this".`);
+              }
+              if (t.stun) {
+                applyStunToUnit(S, ts, tl, !!t.stunNextRound, srcName);
+              }
+            }
+            if (res.excess > 0 && t.excessTo) {
+              if (t.excessTo === 'enemyBase') {
+                withNewFxGroup(() => damageBase(S, opp, res.excess, `${srcName} (excess)`, dmgCtx));
+              } else if (t.excessTo === 'ownBase') {
+                withNewFxGroup(() => damageBase(S, side, res.excess, `${srcName} (excess)`, dmgCtx));
+              } else if (t.excessTo === 'rightEnemy') {
+                const rl = stepRight(side, tl);
+                if (rl >= 1 && rl <= RULES.LANES && S.players[ts].lanes[rl - 1]) {
+                  withNewFxGroup(() => damageUnit(S, ts, rl, res.excess, `${srcName} (excess)`, dmgCtx));
+                }
+              } else if (t.excessTo === 'rightEnemyChain') {
+                let curLane = stepRight(side, tl);
+                let rem = res.excess;
+                while (rem > 0 && curLane >= 1 && curLane <= RULES.LANES) {
+                  if (S.players[ts].lanes[curLane - 1]) {
+                    const laneToHit = curLane;
+                    const dmgToDeal = rem;
+                    const nr = withNewFxGroup(() => damageUnit(S, ts, laneToHit, dmgToDeal, `${srcName} (excess)`, dmgCtx));
+                    rem = nr.excess;
+                  }
+                  curLane = stepRight(side, curLane);
+                }
+              }
             }
           }
+        } else if (parts[0] === 'b') {
+          const r = damageBase(S, parts[1] as Side, finalAmt, srcName, dmgCtx);
+          totalSiphonDealt += r.dealt;
         }
-        for (const s of [side, opp] as Side[]) {
-          if (baseKey(s) !== choice) {
-            const br = damageBase(S, s, finalAmt, srcName, dmgCtx);
+
+        // Splash to all other enemies (Smoke bomb, Dynamites — single "and" sentence, simultaneous with primary target)
+        if (t.splashOtherAmount != null) {
+          const splashAmt = t.splashOtherAmount + extra;
+          for (const { lane } of unitsOf(S, opp)) {
+            if (unitKey(opp, lane) !== choice) {
+              const sr = damageUnit(S, opp, lane, splashAmt, srcName, dmgCtx);
+              totalSiphonDealt += sr.dealt;
+            }
+          }
+          if (baseKey(opp) !== choice) {
+            const br = damageBase(S, opp, splashAmt, srcName, dmgCtx);
             totalSiphonDealt += br.dealt;
           }
         }
-      } else if (parts[0] === 'u') {
-        const ts = parts[1] as Side;
-        const tl = +parts[2];
-        if (t.destroyIfCond && evalCondition(S, side, { lane: t.lane, uid: t.uid }, t.destroyIfCond, t.destroyIfCondVal)) {
-          destroyUnit(S, ts, tl);
-          killed = true;
-        } else {
-          const res = damageUnit(S, ts, tl, finalAmt, srcName, {
-            ...dmgCtx,
-            floorHp: t.floorHp,
-          });
-          totalSiphonDealt += res.dealt;
-          killed = res.killed;
-          const targetUnit = S.players[ts].lanes[tl - 1];
-          if (targetUnit) {
-            if (t.atk) {
-              applyAtkMod(S, ts, targetUnit, { kind: 'add', amount: t.atk });
-              pushUnitEffect(targetUnit, { source: srcName, text: formatStatEffect(t.atk, 0) });
-              log(S, `${NAME(targetUnit, S)} gets ${formatStatEffect(t.atk, 0)}.`);
-            }
-            if (t.rallySelfDmg) {
-              targetUnit.rallySelfDmg = (targetUnit.rallySelfDmg || 0) + t.rallySelfDmg;
-              log(S, `${NAME(targetUnit, S)} gains "Rally: deal -${t.rallySelfDmg} Hp to this".`);
-            }
-            if (t.stun) {
-              applyStunToUnit(S, ts, tl, !!t.stunNextRound, srcName);
-            }
-          }
-          if (res.excess > 0 && t.excessTo) {
-            if (t.excessTo === 'enemyBase') {
-              damageBase(S, opp, res.excess, `${srcName} (excess)`, dmgCtx);
-            } else if (t.excessTo === 'ownBase') {
-              damageBase(S, side, res.excess, `${srcName} (excess)`, dmgCtx);
-            } else if (t.excessTo === 'rightEnemy') {
-              const rl = stepRight(side, tl);
-              if (rl >= 1 && rl <= RULES.LANES && S.players[ts].lanes[rl - 1]) {
-                damageUnit(S, ts, rl, res.excess, `${srcName} (excess)`, dmgCtx);
-              }
-            } else if (t.excessTo === 'rightEnemyChain') {
-              let curLane = stepRight(side, tl);
-              let rem = res.excess;
-              while (rem > 0 && curLane >= 1 && curLane <= RULES.LANES) {
-                if (S.players[ts].lanes[curLane - 1]) {
-                  const nr = damageUnit(S, ts, curLane, rem, `${srcName} (excess)`, dmgCtx);
-                  rem = nr.excess;
-                }
-                curLane = stepRight(side, curLane);
-              }
-            }
-          }
-        }
-      } else if (parts[0] === 'b') {
-        const r = damageBase(S, parts[1] as Side, finalAmt, srcName, dmgCtx);
-        totalSiphonDealt += r.dealt;
-      }
+      };
 
-      // Splash to all other enemies (Smoke bomb, Dynamites)
-      if (t.splashOtherAmount != null) {
-        const splashAmt = t.splashOtherAmount + extra;
-        for (const { lane } of unitsOf(S, opp)) {
-          if (unitKey(opp, lane) !== choice) {
-            const sr = damageUnit(S, opp, lane, splashAmt, srcName, dmgCtx);
-            totalSiphonDealt += sr.dealt;
+      if (t.damageEverythingElse) {
+        const { entries: allDmgEntries } = collectDeferredTriggers(S, () => {
+          for (const s of [side, opp] as Side[]) {
+            for (const { lane } of unitsOf(S, s)) {
+              if (unitKey(s, lane) !== choice) {
+                const dr = damageUnit(S, s, lane, finalAmt, srcName, dmgCtx);
+                totalSiphonDealt += dr.dealt;
+              }
+            }
           }
-        }
-        if (baseKey(opp) !== choice) {
-          const br = damageBase(S, opp, splashAmt, srcName, dmgCtx);
-          totalSiphonDealt += br.dealt;
-        }
+          for (const s of [side, opp] as Side[]) {
+            if (baseKey(s) !== choice) {
+              const br = damageBase(S, s, finalAmt, srcName, dmgCtx);
+              totalSiphonDealt += br.dealt;
+            }
+          }
+        });
+        if (allDmgEntries.length) pushSeq(S, sortTriggerEntries(allDmgEntries, S.reverseCombatRound === S.round));
+      } else if (t.splashOtherAmount != null) {
+        const { entries: splashEntries } = collectDeferredTriggers(S, runPrimaryAndSplash);
+        if (splashEntries.length) pushSeq(S, sortTriggerEntries(splashEntries, S.reverseCombatRound === S.round));
+      } else {
+        runPrimaryAndSplash();
       }
 
       if (t.siphon && totalSiphonDealt > 0) {
@@ -6453,20 +6665,23 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     }
     let killedCount = 0;
     let totalBroadcastDealt = 0;
-    for (const target of targets) {
-      const res = damageUnit(S, target.side, target.lane, finalAmt, srcName, {
-        ...dmgCtx,
-        floorHp: t.floorHp,
-      });
-      totalBroadcastDealt += res.dealt;
-      if (res.killed) killedCount++;
-    }
-    if (scope === 'allEnemies') {
-      totalBroadcastDealt += damageBase(S, opp, finalAmt, srcName, dmgCtx).dealt;
-    } else if (scope === 'everything') {
-      totalBroadcastDealt += damageBase(S, 'B', finalAmt, srcName, dmgCtx).dealt;
-      totalBroadcastDealt += damageBase(S, 'P', finalAmt, srcName, dmgCtx).dealt;
-    }
+    const { entries: broadcastEntries } = collectDeferredTriggers(S, () => {
+      for (const target of targets) {
+        const res = damageUnit(S, target.side, target.lane, finalAmt, srcName, {
+          ...dmgCtx,
+          floorHp: t.floorHp,
+        });
+        totalBroadcastDealt += res.dealt;
+        if (res.killed) killedCount++;
+      }
+      if (scope === 'allEnemies') {
+        totalBroadcastDealt += damageBase(S, opp, finalAmt, srcName, dmgCtx).dealt;
+      } else if (scope === 'everything') {
+        totalBroadcastDealt += damageBase(S, 'B', finalAmt, srcName, dmgCtx).dealt;
+        totalBroadcastDealt += damageBase(S, 'P', finalAmt, srcName, dmgCtx).dealt;
+      }
+    });
+    if (broadcastEntries.length) pushSeq(S, sortTriggerEntries(broadcastEntries, S.reverseCombatRound === S.round));
     if (t.siphon && totalBroadcastDealt > 0) {
       healBaseCapped(S, side, totalBroadcastDealt, srcName);
     }
@@ -8014,8 +8229,11 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const finish = (n: number) => {
       if (n <= 0) return;
       const dmg = n + extraCardDamage(S, side, t.uid, 0);
-      for (const { lane } of unitsOf(S, opp)) damageUnit(S, opp, lane, dmg, 'Thunderbird');
-      damageBase(S, opp, dmg, 'Thunderbird');
+      const { entries: tbEntries } = collectDeferredTriggers(S, () => {
+        for (const { lane } of unitsOf(S, opp)) damageUnit(S, opp, lane, dmg, 'Thunderbird');
+        damageBase(S, opp, dmg, 'Thunderbird');
+      });
+      if (tbEntries.length) pushSeq(S, sortTriggerEntries(tbEntries, S.reverseCombatRound === S.round));
     };
     if (discarded >= 3 || !P.hand.length) {
       finish(discarded);
@@ -9277,10 +9495,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
     const dmg = atk + (atk > 0 ? extraCardDamage(S, side, t.uid, t.trickDmgBonus ?? 0) : 0);
     destroyUnit(S, side, lane);
     const dOpts: DamageOpts = { sourceSide: side, fromEnemyTrick: !!t.fromTrick };
-    for (const { lane: el } of unitsOf(S, opp)) {
-      damageUnit(S, opp, el, dmg, 'Flock of birds', dOpts);
-    }
-    damageBase(S, opp, dmg, 'Flock of birds', dOpts);
+    const { entries: flockEntries } = collectDeferredTriggers(S, () => {
+      for (const { lane: el } of unitsOf(S, opp)) {
+        damageUnit(S, opp, el, dmg, 'Flock of birds', dOpts);
+      }
+      damageBase(S, opp, dmg, 'Flock of birds', dOpts);
+    });
+    if (flockEntries.length) pushSeq(S, sortTriggerEntries(flockEntries, S.reverseCombatRound === S.round));
   },
 
   markTargetOnSigil(S, t) {
@@ -9917,10 +10138,13 @@ const TASKS: Record<string, (S: GameState, t: Task) => { ask: PendingPrompt } | 
         sourceName: 'Firecrackers',
         fromEnemyTrick: !!t.fromTrick,
       };
-      for (const { lane } of unitsOf(S, opp)) {
-        damageUnit(S, opp, lane, dmg, 'Firecrackers', dmgCtx);
-      }
-      damageBase(S, opp, dmg, 'Firecrackers', dmgCtx);
+      const { entries: fcEntries } = collectDeferredTriggers(S, () => {
+        for (const { lane } of unitsOf(S, opp)) {
+          damageUnit(S, opp, lane, dmg, 'Firecrackers', dmgCtx);
+        }
+        damageBase(S, opp, dmg, 'Firecrackers', dmgCtx);
+      });
+      if (fcEntries.length) pushSeq(S, sortTriggerEntries(fcEntries, S.reverseCombatRound === S.round));
     }
     pushThenTasks(S, t);
   },
@@ -10806,17 +11030,30 @@ function drain(S: GameState) {
     const prevTaskSrc = activeTraceTaskSrc;
     const prevTaskBuffer = activeTraceTaskBuffer;
     const taskBuf = tracing ? createTraceTaskBuffer() : null;
+    const prevFxGroup = activeFxGroup;
+    const taskFxGroup = t.fxGroup ?? ++fxGroupSeq;
+    const emitDeltaInGroup = () => {
+      const savedFx = activeFxGroup;
+      activeFxGroup = taskFxGroup;
+      try {
+        emitBoardDelta(S, beforeSnap, beforeEvId, t.t === 'roundEnd');
+      } finally {
+        activeFxGroup = savedFx;
+      }
+    };
     activeTraceTaskSrc = tracing ? (t.traceSrc || t.src) : undefined;
     activeTraceTaskBuffer = taskBuf;
+    activeFxGroup = taskFxGroup;
     let r: { ask: PendingPrompt } | void;
     try {
       r = h(S, t);
     } finally {
       activeTraceTaskSrc = prevTaskSrc;
       activeTraceTaskBuffer = prevTaskBuffer;
+      activeFxGroup = prevFxGroup;
     }
     if (r && r.ask) {
-      emitBoardDelta(S, beforeSnap, beforeEvId, t.t === 'roundEnd');
+      emitDeltaInGroup();
       const ui = enrichPendingUi(S, t, r.ask);
       const disabledWardTargets = computeDisabledWardTargetsForTask(S, t, r.ask);
       const hasWardOption = r.ask.options.some((o) => Boolean(o.wardSpec || o.wardCostLabel));
@@ -10868,7 +11105,7 @@ function drain(S: GameState) {
         }
       : {};
     if (S.winner) {
-      emitBoardDelta(S, beforeSnap, beforeEvId, t.t === 'roundEnd');
+      emitDeltaInGroup();
       if (tracing && t.t === 'combatLane' && prevUnits) {
         const laneEvents = S.events.filter((e) => e.id >= beforeEvId);
         if (laneEvents.some((e) => e.k === 'attack' || e.k === 'unitMove')) {
@@ -10920,7 +11157,7 @@ function drain(S: GameState) {
     }
     checkDeaths(S);
     checkWin(S);
-    emitBoardDelta(S, beforeSnap, beforeEvId, t.t === 'roundEnd');
+    emitDeltaInGroup();
     if (tracing) {
       if (t.t === 'roundStart') {
         traceEmit(S, {

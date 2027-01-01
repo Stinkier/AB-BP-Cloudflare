@@ -1,0 +1,591 @@
+Year,Side,Rarity,Card Name,V3 Cost,V3 Stats/Type,Status,Rename / Ability-Shuffle Note
+'17,Bird,Common,Blues,4,1|5,Exact,
+'17,Bird,Common,Bomb,3,4|3,Exact,
+'17,Bird,Common,Bubbles,3,3|1,Override,Manual '17 override (early post-launch concept collectible)
+'17,Bird,Common,Chuck,5,4|7,Exact,
+'17,Bird,Common,Flock power,3,Trick,Exact,
+'17,Bird,Common,Hal,4,3|4,Exact,
+'17,Bird,Common,Matilda,1,1|1,Exact,
+'17,Bird,Common,Red,1,1|3,Exact,
+'17,Bird,Common,Regrowth,3,Trick,Override,Manual '17 override (early post-launch concept collectible)
+'17,Bird,Rare,Silver,2,2|3,Exact,
+'17,Bird,Common,Terence,2,2|3,Exact,
+'17,Pig,Common,Bird flu,4,Trick,Renamed (Locked),User confirmed '17: direct canonical rename of '17 Basic 'Lice Swarm' (Destroy a bird; never left)
+'17,Pig,Common,Flash bomb,2,Trick,Exact,
+'17,Pig,Common,Foreman pig,5,5|6,Exact,
+'17,Pig,Common,Helmet pig,4,5|3,Exact,
+'17,Pig,Common,Pig,2,3|2,Exact,
+'17,Pig,Common,Poached eggs,2,Trick,Override,Direct rename of '17 Basic 'Eggs for lunch' (PvZH Lurch for Lunch copy); later reworked
+'17,Pig,Common,Servant pig,2,2|2,Override,"Manual '17 override (note: May 23, 2019 sheet had BOTH Servant Pig 2|5 AND Waiter Pig 2|6 in Pigs - Event!)"
+'17,Pig,Common,Treasure chest,3,Trick,Renamed,Direct 1-to-1 rename of '17 Basic 'Piggy mind' (Draw 2 cards.)
+'18,Bird,Common,Billy,2,Sigil,V4 Locked (Apr 18),User confirmed '18 V4 (Apr 18 sheet)
+'18,Bird,Rare,C-3PYOLK,2,4,V4 Locked (Apr 19),User confirmed '18 V4: Star Wars pun rename of Apr 19 'C-3PO'
+'18,Bird,Common,Cordon Bleugh,2,Trick,V4 Locked (Apr 20),User confirmed '18 V4 (Apr 20 sheet)
+'18,Bird,Common,Egg bomb,1,Trick,V4 Locked (Apr 16-23),User V4 list (Apr 19 sheet)
+'18,Bird,Rare,Hammer,3,Trick,V4 Locked (Apr 16-23),User V4 list: Whack a pig (Apr 19) -> Weak spot (V6) -> Hammer (V7+)
+'18,Bird,Common,Hatchery,4,Trick,V4 Locked (Apr 18),User confirmed '18 V4 (Apr 18 sheet)
+'18,Bird,Common,Hatchling,1,2|1,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet)
+'18,Bird,Common,Hot chili,4,Trick,V4 Locked,User confirmed '18 V4 (6 index-card versions; launched as 9e 3 bonus attacks -> AB2 destroy a pig)
+'18,Bird,Common,Ice bird,2,3|1,V4 Locked (Apr 17),User confirmed '18 V4 (Apr 17 sheet)
+'18,Bird,Legendary,"Jay, Jake, & Jim",3,2|4,V4 Locked (Apr 16-23),User V4 list (Apr 16 sheet)
+'18,Bird,Common,Luca,2,2|1,V4 Locked,User confirmed '18 V4 (early PvZH Fume-Shroom / Hot Dog Imp copy)
+'18,Bird,Common,Petunia,4,2|5,V4 Locked (Apr 16-23),User V4 list (Apr 17 sheet)
+'18,Bird,Common,Power potion,1,Trick,V4 Locked (Apr 19),User confirmed '18 V4: 'Slingshot' / 'Slingshot upgrade' (1e +1|+1 until V2 P2)
+'18,Bird,Common,R2-EGG2,3,2|2,V4 Locked (Apr 19),User confirmed '18 V4: Star Wars pun rename of Apr 19 'R2-D2'
+'18,Bird,Rare,Space Bomb,5,3|7,V4 Locked (Apr 17),User confirmed '18 V4: renamed from Apr 17 'Galactic Bomb'
+'18,Bird,Rare,"Spiky, fiery boulder",2,Trick,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet)
+'18,Bird,Common,Stella,2,2|2,V4 Locked (Apr 16-23),User V4 list (Apr 23 sheet)
+'18,Bird,Common,Timothy,3,2|5,V4 Locked (Apr 18),User confirmed '18 V4 (Apr 18 sheet)
+'18,Pig,Common,Angry pig,2,2|1,V4 Locked (Apr 16-23),User V4 list: formerly 'Pig on fire' (Apr 16 sheet)
+'18,Pig,Common,Astro pig,3,2|3,V4 Locked (Apr 16-23),User V4 list (Apr 16 sheet)
+'18,Pig,Common,Balloon pig,3,3|4,V4 Locked (Apr 16-23),User V4 list (Apr 19 sheet)
+'18,Pig,Common,Beamer pig,3,2|4,V4 Locked (Apr 16-23),User V4 list (Apr 16 sheet)
+'18,Pig,Common,Calvin Swine,2,Trick,V4 Locked (Apr 16-23),User V4 list: 'Calwin Swine' (Apr 16 sheet)
+'18,Pig,Common,Chef pig,2,2|2,V4 Locked (Apr 16-23),User V4 list (Apr 23 sheet)
+'18,Pig,Legendary,Chemist pig,4,2|4,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet)
+'18,Pig,Common,Chronicler pig,4,2|4,Renamed,1-to-1 rename of '18 binder / '19 V5 Basic 'Dialer Pig' (PvZH Cell Phone Zombie copy)
+'18,Pig,Rare,Construction pig,4,4|3,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet)
+'18,Pig,Rare,Cross portal,1,Trick,V4 Locked (Apr 16-23),User V4 list (Apr 19 sheet)
+'18,Pig,Common,Crystal pig,3,3|2,V4 Locked (Apr 16-23),User V4 list (Apr 16 sheet)
+'18,Pig,Common,Dynamite,1,Trick,Exact,
+'18,Pig,Common,"Glass, wood, & TNT",3,Trick,V4 Locked (Apr 16-23),User V4 list (Apr 18 sheet)
+'18,Pig,Rare,Golden pig,1,3|3,V4 Locked (Apr 16-23),User V4 list (Apr 16 sheet)
+'18,Pig,Common,Large pig,3,3|4,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16/18 sheet)
+'18,Pig,Legendary,Magician pig,2,3|2,V4 Locked (Apr 16-23),User V4 list (Apr 16 sheet)
+'18,Pig,Rare,Mass explosion,7,Trick,V4 Locked,"User confirmed '18 V4 (AB Movie batch alongside Glass, Wood, & TNT / Billy / Porkchop Express)"
+'18,Pig,Common,Porkchop express,3,Sigil,V4 Locked (Apr 19),User confirmed '18 V4 (Apr 19 sheet)
+'18,Pig,Legendary,Portal technician,2,1|3,V4 Locked (Apr 23),User confirmed '18 V4: Apr 23 'Cross portal technician'
+'18,Pig,Common,Ross,2,3|1,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet)
+'18,Pig,Common,Small pig,1,2|2,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet)
+'18,Pig,Common,Snowball pig,3,3|2,V4 Locked (Apr 18),"User confirmed '18 V4: AB2 pig originally 'Snow pig' (1, 1|1 Overshoot 2 -> 3, 3|1 Strikethrough -> Snowball pig)"
+'18,Pig,Common,Summon,2,Trick,V4 Locked (Apr 16-23),User V4 list: 'Piggy air force' (Apr 23 sheet) -> Summon -> Reinforcements
+'18,Pig,Rare,TNTs,5,Trick,V4 Locked (Apr 16-23),User V4 list: 'TNT's' (Apr 19 Bird Rare); replaced by Space Egg in V7 and moved to Pigs
+'18,Pig,Rare,Trampoline,3,Trick,V4 Locked (Apr 16),User confirmed '18 V4 (Apr 16 Day 1 sheet; cut then returned)
+'18,Pig,Rare,Umbrella pig,2,2|2,V4 Locked (Apr 16-23),User V4 list (Apr 19 sheet)
+'19,Bird,Rare,Avenger,2,2|3,V5 Locked (Apr 26),User confirmed NOT Autumn 2018 (Apr 26 sheet)
+'19,Bird,Common,Birdquake,5,Trick,Physical '19,"8481.jpg R1C3 + Dec 3-4, 2019 Collection (4, Rare, All pigs -2 Atk)"
+'19,Bird,Common,Blizzard,4,Sigil,Exact,
+'19,Bird,Common,Carbonite Ham solo,3,Sigil,Renamed (May '19),"Star Wars pun rename of May 23, 2019 'Carbonate Han Solo' (1, 1|2, Armored 1)"
+'19,Bird,Common,Choose your bird,1,Trick,Exact,
+'19,Bird,Common,Dahlia,3,4,Exact (May '19),"Moved out of '18 per user (PvZH Wormhole Gatekeeper copy; first sheet May 23, 2019)"
+'19,Bird,Common,Didgeridork,2,Trick,Exact,
+'19,Bird,Rare,Flock of birds,3,Trick,Physical '19,"8481.jpg R1C2 + Dec 9, 2019 Collection (5, Rare, Destroy a bird -> AoE)"
+'19,Bird,Rare,Golden Duck,3,Trick,V4 Maybe,User Maybe-V4 list; added to sheet May 24-Oct '19 as 'Wicket' -> Golden Duck
+'19,Bird,Common,Ham solo,1,1|2,Renamed (May '19),"Star Wars pun rename of May 23, 2019 'Han Solo' (4, 3|3, Strikethrough)"
+'19,Bird,Legendary,King sling,2,Trick,Physical '19,"8481.jpg R1C4 + Dec 19/23, 2019 Collection (3, 0|4 Team-up, behind overshoot 2)"
+'19,Bird,Rare,Leonard,2,1|2,Name Priority,Debuted Oct '19 V5 as Pig Common (Frenzy/Bullseye); moved to Bird side in V7 after AB Movie 2 / AB2
+'19,Bird,Rare,Off course,1,Trick,V5 Locked (Apr 25),User confirmed NOT Autumn 2018 (Apr 25 sheet)
+'19,Bird,Rare,Piggy McCool,5,5|5,FLAGGED,Debuted in '19 V5 as 'Merchant pig (Piggy McCool)' (Bird Event)
+'19,Bird,Common,Poppy,3,3|3,V5 Locked (Apr 26),User ruled '19 (Apr 26 sheet; unlikely Autumn 2018)
+'19,Bird,Common,Portal Network,0,Sigil,V5 Locked (Apr 23),User ruled '19 (Apr 23 sheet; unlikely Autumn 2018)
+'19,Bird,Common,Royal Aid,2,Trick,Exact,
+'19,Bird,Common,Samantha,1,1|2,Exact (May '19),"Debuted in May 23, 2019 sheet (2, 2|1, Play: draw a card)"
+'19,Bird,Common,Scary Red,2,2|1,Physical '19,"8481.jpg R1C1 + Nov 16, 2019 Collection (2, 1|1, Play: stun a pig)"
+'19,Bird,Rare,Shockwave bomb,1,1|2,Renamed,"1-to-1 rename of '19 V5/V6 'Short fuse' (1, When destroyed: deal -1 hp to everything)"
+'19,Bird,Rare,Shroud of anger,2,Trick,Renamed '19,"8481.jpg R1C5 (user confirmed: May 14, 2019 'Storm of rage' -> Shroud of anger)"
+'19,Bird,Common,Sir Bomb of Hamelot,5,6|4,Exact,
+'19,Bird,Common,Sling scope,1,Trick,Exact (Dec '19),"Dec 6, 2019 Collection (Birds – Basic, 2, Trick)"
+'19,Bird,Rare,Space Blues,6,3|5,Exact,
+'19,Bird,Common,Space Chuck,5,3|5,Renamed '19,"8481.jpg R2C1 (user confirmed: Nov 13, 2019 'Lazer bird' -> Space Chuck)"
+'19,Bird,Rare,Space Egg,6,Trick,Physical '19,"8491.jpg R3C1 + Dec 3, 2019 Collection (TNT's renamed to Space egg, 6, -4 hp)"
+'19,Bird,Legendary,Space Red,2,3|2,Exact,
+'19,Bird,Common,Space Terence,5,3|4,Exact,
+'19,Bird,Common,Vincent,1,2|2,Exact (May '19),"Moved out of '18 per user (first sheet May 23, 2019)"
+'19,Bird,Rare,Will,2,2|3,Exact (May '19),"Moved out of '18 per user (first sheet May 23, 2019)"
+'19,Bird,Common,Willow,5,4|6,Physical '19,"8489.jpg R2C1 + Dec 8, 2019 Collection (6, 4|3, Team-up, Strikethrough)"
+'19,Bird,Common,Wingman,4,5|4,V5 Locked (Apr 24),Placed in '19 (Apr 24 'Rolling Terence' -> Wingman)
+'19,Bird,Common,Zoe,2,1|4,Exact (May '19),"Debuted in May 23, 2019 sheet (2, 1|3, Birds cost 1 egg less)"
+'19,Pig,Legendary,Apple vendor pig,3,3|2,Exact (May '19),"Debuted in May 23, 2019 sheet (3, 1|1, +3 snouts this turn; matches 7647.jpg index card!)"
+'19,Pig,Rare,Arena pig,1,2|1,Exact (Oct '19),Moved out of '18 per user (first sheet Oct 2019 V5)
+'19,Pig,Common,Baby pig,1,1|3,Physical '19,"8478.jpg R3C1 + Nov 18, 2019 Collection (0, 1|1, None)"
+'19,Pig,Common,Call aid,5,Trick,Renamed,"1-to-1 rename of '19 V5/V6 'Pigs, pigs, and pigs' (Draw 4 cards.)"
+'19,Pig,Common,Disguise,1,Trick,Name Priority,"Debuted May 23, 2019 (Bird unit, PvZH Sweet Potato copy); evolved into Pig Trick in V7"
+'19,Pig,Common,Doctor pig,4,4|4,Exact,
+'19,Pig,Rare,Egg thief,3,1|4,Exact,
+'19,Pig,Rare,El Porkador,4,5|5,Exact (May '19),"Debuted in May 23, 2019 sheet (5, 2|6, Armored 2 + adjacent buff)"
+'19,Pig,Rare,Fire pig,4,2|1,Exact,
+'19,Pig,Common,Forest pigmies,3,3|3,V4 Maybe,User Maybe-V4 list (Pigmy -> Forest pigmies; both in May 23 sheet)
+'19,Pig,Common,Gale,2,1|2,Exact,
+'19,Pig,Common,Giant Muscle pig,6,7,V4 Maybe,"User Maybe-V4 list; added Apr 27-May 23, 2019"
+'19,Pig,Rare,Guard pigs,2,Sigil,Exact,
+'19,Pig,Legendary,Jetpack pig,5,4|4,Physical '19,"8473.jpg R1C4 + Dec 20, 2019 Collection (4, 0|4, Start of tricks: -4 & move)"
+'19,Pig,Rare,Little turret,1,3,Renamed,"Returned '19 index card 'Little cannon' (1, 0|2, deal 1 dmg/turn)"
+'19,Pig,Rare,Mechanic pig,3,3|3,Exact,
+'19,Pig,Common,Muscle pig,1,1|2,V4 Maybe,"User Maybe-V4 list; added Apr 27-May 23, 2019"
+'19,Pig,Legendary,Necromancer,4,4|3,Exact,
+'19,Pig,Legendary,Night vision goggles,2,Trick,Exact (Dec '19),"Dec 19, 2019 Collection (4, Trick, Look at the Bird hero's cards)"
+'19,Pig,Common,Piggy air force,7,Trick,Exact,
+'19,Pig,Common,Pigtrooper,1,2|1,Renamed '19,"8481.jpg R2C3 (user confirmed: May 18, 2019 'White troop' + Nov 16 'Stormtrooper' -> Pigtrooper)"
+'19,Pig,Common,Plunger gun pig,5,4|4,Physical '19,"8481.jpg R2C5 + Dec 21, 2019 Collection (Crossbow pig renamed, 5, 4|4 Overshoot 3)"
+'19,Pig,Rare,Police pigs,3,1|2,Renamed,Direct pluralization of '19 V6 'Police pig'
+'19,Pig,Common,Porko,1,2|1,Exact (May '19),"Moved out of '18 per user (first sheet May 23, 2019)"
+'19,Pig,Common,Postman pig,4,2|7,Physical '19,"8481.jpg R2C4 + Dec 11, 2019 Collection (4, 0|7, extra card each round)"
+'19,Pig,Legendary,Professor pig,3,3|3,Exact (Nov '19),"Nov 16 & Nov 18, 2019 Collection (3, 2|1, Play: a pig gets +2|+2)"
+'19,Pig,Common,Retractable Net,1,Trick,Returned,"Returned '19 index card 'Net' (1, Trick, Birds lose 2 eggs next round)"
+'19,Pig,Common,Revitalization,4,Trick,Exact,
+'19,Pig,Common,Royal bomb,2,Sigil,V5 Locked (Apr 23),User confirmed NOT Autumn 2018 (Apr 23 sheet)
+'19,Pig,Common,Shaman,4,3|4,V5 Locked (Apr 24),Placed in '19 (Apr 24 'Shaman Pig')
+'19,Pig,Common,Ship's Kobold,3,5|4,Exact,
+'19,Pig,Common,Space pig,1,1|2,Physical '19,"8489.jpg R4C4 + May 3 / Nov 16 / Dec 9, 2019 Collection (3, 5|1 -> 2, 4|1 -> 3, 5|2)"
+'19,Pig,Common,Stick pig,1,1|2,Exact,
+'19,Pig,Legendary,TIE Fighter,4,3|6,Renamed,"Debuted Apr 19 / V5 '19 as ABSW 'Pig drone' (5, 5|4 Hunt), correctly renamed 'TIE Fighter' in V6, returned in V3"
+'19,Pig,Legendary,UFO,5,3|2,Physical '19,"8481.jpg R2C2 (2019 physical index card: 5, 0|7 Armored 1, top 3 discard)"
+'19,Pig,Common,Umbrella Ziplines,2,Trick,Renamed (User),"User ruled '19 (Apr 19, 2019 'Zipline Umbrella'; already in Apr 2022 New AB&BP decklists as 'Umbrella Ziplines' before V2 P2 sheet)"
+'19,Pig,Legendary,Zeta,6,4|6,Exact,
+'19,Pig,Common,Zombie pig,3,3|2,Exact,
+'20,Bird,Common,Allaka-BAM,2,Trick,Exact (Feb '20),"Feb 22, 2020 NOT IN USE (2, Trick, Deal -2 hp to 3 chosen pigs)"
+'20,Bird,Rare,Arianna,1,1|2,Exact,
+'20,Bird,Common,Bard,3,2|2,Exact,
+'20,Bird,Common,Battle cry,2,Sigil,Exact,
+'20,Bird,Common,Berserker,4,3|4,Renamed,Direct rename of '20 V7 'Berserk'
+'20,Bird,Legendary,Blu,2,2|3,Jun '20 Rio,"Merged Jun 5, 2020 Collection (2, Trick, Deal -3 hp); cut Jul 1, returned V2 P1"
+'20,Bird,Rare,Blu and Jewel,4,2|5,Jun '20 Rio,"Merged Jun 5, 2020 Collection ('Blu & Jewel', 4, 2|5, attacks twice); returned V2 P1"
+'20,Bird,Common,Bowcaster,5,Trick,Jun '20 SW,"Added Jun 10, 2020 Collection (8, Trick, -7 hp + excess); cut Jun 29, returned V2 P1"
+'20,Bird,Common,Call in the flock,4,Trick,Exact (V7.5),"Dec 18, 2020 V7.5 Collection (3, Trick, Make 4 1|1 birds)"
+'20,Bird,Common,Cannoneer,4,3|6,Exact,
+'20,Bird,Common,Captain Namaka,6,4|4,Exact (Jun '20),"Jun 24, 2020 Collection (7, 6|8, This gets hurt instead of the nest)"
+'20,Bird,Common,Chain Lightning,4,Trick,Exact,
+'20,Bird,Rare,Chewbirdca,8,4|4,Jun '20 SW,"Merged Jun 7, 2020 Collection (6/7, 6|6 -> 7|7); cut Jun 29, returned V2 P1"
+'20,Bird,Common,Coach Chuck,3,3|2,Exact,
+'20,Bird,Rare,Criminal Bomb,1,3|3,Exact,
+'20,Bird,Rare,Criminal Chuck,3,2|4,Exact,
+'20,Bird,Rare,Decoy egg,2,Sigil,Exact,
+'20,Bird,Rare,Eagle's sardine,2,Trick,Exact,
+'20,Bird,Common,Egg,2,3,Exact (V7.5),"Dec 17, 2020 V7.5 Collection (1, 0|1, Start of round: destroy -> make 2|2)"
+'20,Bird,Rare,Enrage,4,Trick,Exact (V7.5),"Dec 20, 2020 V7.5 Collection (3, Trick, +4 Atk, can't attack multiple targets)"
+'20,Bird,Common,Fired up Chuck,6,3|4,Exact,
+'20,Bird,Common,Flood,5,Trick,Exact,
+'20,Bird,Common,Flood of hatchlings,7,Trick,Exact,
+'20,Bird,Common,Gardening Terence,1,2|1,Exact,
+'20,Bird,Common,Gate crasher,3,2|4,Exact,
+'20,Bird,Common,Giant growth,4,Trick,Exact,
+'20,Bird,Rare,Gnome,2,5|4,Name Priority,"Debuted in '20 ABH V7 (4, 0|7 Team-up) -> '21 V8 (1, 3|2) -> '22 V1 (2, 5|4)"
+'20,Bird,Rare,Golden Chili,4,Trick,Exact,
+'20,Bird,Legendary,Golden egg,4,Trick,Exact,
+'20,Bird,Rare,Heroic strike,3,Trick,Exact,
+'20,Bird,Legendary,Hockey Matilda,3,3|2,Exact (V7.5),"Dec 20, 2020 V7.5 Collection (2, 3|2, Pigs can't do bonus attacks)"
+'20,Bird,Rare,Illusionist,3,2|1,Exact,
+'20,Bird,Common,Jar Jar Wings,2,1|1,Jun '20 SW,Added Jun 21 ('Jar jar binks') -> Jun 24 ('Jar jar wings') Collection; returned V2 P1
+'20,Bird,Rare,Kit Fisto,4,3|3,Jun '20 SW,"Added Jun 21, 2020 Collection ('Kit fisto', Legendary 2|3 Tri-Strike); returned V3"
+'20,Bird,Rare,Knight,4,3|4,Exact,
+'20,Bird,Rare,Lake of wisdom,6,Trick,Exact,
+'20,Bird,Common,Lake of wizz,2,Trick,Exact (V7.5),"Dec 19, 2020 V7.5 Collection (2, Trick, Discard ANY card & draw; costs 2/3 less)"
+'20,Bird,Common,Lando Birdissan,4,4|4,Jun '20 SW,"Merged Jun 7, 2020 Collection ('Lando bird', 6, 1|6 -> 1|4); returned V2 P1"
+'20,Bird,Common,Lily,2,2|2,Exact (V7.5),"Dec 20, 2020 V7.5 Collection (2, 2|2, Adjacent birds get +1 hp)"
+'20,Bird,Rare,Luiz,3,3|3,Jun '20 Rio,"Merged Jun 5, 2020 Collection; cut Jul 1, returned V2 P1"
+'20,Bird,Legendary,Magician Blues,4,4|5,Exact,
+'20,Bird,Common,Marksmen,5,3|4,Exact,
+'20,Bird,Legendary,Master Yoda,5,3|5,Jun '20 SW,"Batch 4 SW Nov '19 -> Merged Jun 7, 2020 Collection ('Yoda', 6, 3|5); returned V2 P1"
+'20,Bird,Rare,Mating season,2,Sigil,Exact,
+'20,Bird,Legendary,Mighty eagle,9,Trick,Exact,
+'20,Bird,Legendary,Mighty Falcon,1,Trick,Jun '20 SW,"Star Wars V7 Feb 25 -> Merged Jun 7, 2020 Collection ('Millenium Falcon'); returned V2 P1"
+'20,Bird,Common,Moa Windu,2,1|3,Jun '20 SW,Added Jun 21 ('Mace Windu') -> Jun 25 ('Moa Windu') Collection; returned V2 P1
+'20,Bird,Rare,Obi-Wan Kaboomi,2,2|3,Jun '20 SW,"Added Jun 24, 2020 Collection ('Obi-Wan-Kenobi', 8, 4|6); cut Jun 29, returned V2 P1"
+'20,Bird,Rare,Pet Blue,2,1|3,Exact,
+'20,Bird,Common,Pink potion,7,Trick,Exact,
+'20,Bird,Rare,Priestess,6,4|6,Exact,
+'20,Bird,Common,Princess Leia,3,3|2,Jun '20 SW,"Merged Jun 7, 2020 Collection (5/6, 5|4 -> 5|6, Move a pig); cut Jun 29, returned V2 P1"
+'20,Bird,Rare,Quail-Gon Jinn,6,6|5,Jun '20 SW,"Added Jun 11, 2020 Collection ('Quail-Gon', 7, 3|1); cut Jun 29, returned V2 P1"
+'20,Bird,Common,Rage chili,3,Trick,Exact,
+'20,Bird,Common,Redkin Skywalker,1,4|3,Jun '20 SW,"Added Jun 21, 2020 Collection ('Anakin Skybird', 1, 1|2); cut Jun 29, returned V2 P1"
+'20,Bird,Rare,Revive,5,Trick,Exact (V7.5),"Dec 17, 2020 V7.5 Collection (3, Trick, First time destroyed: make this)"
+'20,Bird,Rare,Rogues,1,1|2,Exact,
+'20,Bird,Rare,Samba bird,3,2|4,Jun '20 Rio,"Merged Jun 5, 2020 Collection ('Samba burst', 1, Trick); cut Jul 1, returned V2 P1"
+'20,Bird,Common,Sea dog,3,3|3,Exact,
+'20,Bird,Legendary,Sharp beaks,3,Sigil,Exact,
+'20,Bird,Common,Skateboard Blues,1,2|1,Exact,
+'20,Bird,Common,Skateboard Red,2,3|2,Exact,
+'20,Bird,Common,Slow-mo Chuck,7,3|7,Exact,
+'20,Bird,Common,Smoke bomb,5,Trick,Exact,
+'20,Bird,Rare,Space Bubbles,4,3|3,Exact,
+'20,Bird,Common,Space Eagle,7,6|9,Exact,
+'20,Bird,Legendary,Space Wingman,6,5|6,Exact,
+'20,Bird,Rare,Speed Chuck,7,6|6,Exact,
+'20,Bird,Rare,Stone guard,2,1|3,Exact,
+'20,Bird,Common,Super seeds,2,Trick,FLAGGED,In Dec 2019 'V6-7' binder section; first spreadsheet appearance is '20 V7 Basics
+'20,Bird,Common,Swimming Red,4,5|8,Renamed,Direct rename of '20 V7 'Swimmer Red'
+'20,Bird,Common,Tony,3,5|2,Exact,
+'20,Bird,Common,Tricksters,2,2|2,Exact,
+'20,Bird,Rare,Very angry,1,Trick,Exact,
+'20,Pig,Common,Alien pig,1,2|1,Exact,
+'20,Pig,Common,Ambush,5,Trick,Exact,
+'20,Pig,Rare,AT-AT,2,1|3,Jun '20 SW,"Merged Jun 7, 2020 Collection ('AT-AT walker', 7, 0|7); cut Jun 29, returned V2 P1"
+'20,Pig,Common,Balanced pigs,1,Trick,Exact,
+'20,Pig,Rare,Banshee,6,7|7,Exact,
+'20,Pig,Rare,Big boss,6,2|2,Exact,
+'20,Pig,Rare,Biker scout,2,2|2,Jun '20 SW,"Merged Jun 7, 2020 Collection ('Bike scout', 0, Trick); cut Jun 29, returned V2 P1"
+'20,Pig,Common,Bird catcher,1,2|1,Exact,
+'20,Pig,Common,Black Ninja,5,4|10,Exact,
+'20,Pig,Common,Black storm,4,Trick,Exact,
+'20,Pig,Common,Blue potion,4,Trick,Exact (V7.5),"Dec 17, 2020 V7.5 Collection (3/4, Trick, Make a copy of a pig without traits/abilities)"
+'20,Pig,Rare,Boom pig,2,3|2,Exact,
+'20,Pig,Common,Boss blimp,2,Trick,Exact,
+'20,Pig,Common,Brute,5,7|4,Exact,
+'20,Pig,Common,Bubble,0,Trick,Debate,Kept in '20 (Dec '19 V6-7 Basic); took '17 Basic 'Flash bomb' ability while Flash bomb stayed in game
+'20,Pig,Common,Cabbage,3,Trick,Exact (Jun '20),"Jun 19, 2020 Collection (3, Trick, A pig gets +2|+4)"
+'20,Pig,Legendary,Call in full,9,Trick,Exact (Jun/Dec '20),"Jun 19 ('Call full force!') & Dec 24, 2020 Collection ('Call in full', 9, Make 4 4|4 pigs)"
+'20,Pig,Common,Controller space pig,3,3|3,Exact,
+'20,Pig,Common,Count Dodo,5,5|5,Jun '20 SW,"Added Jun 21, 2020 Collection ('Count Dooku', 2|5 Lane-Strike); cut Jun 29, returned V2 P1"
+'20,Pig,Common,Darth Moar,5,4|5,Jun '20 SW,"Merged Jun 19, 2020 Collection ('Darth moar', 7, 5|5 Lane-Strike); returned V2 P1"
+'20,Pig,Legendary,Demonic Transform,2,Trick,Exact,
+'20,Pig,Legendary,Demonic Wizpig,6,6|6,Exact,
+'20,Pig,Common,Desert pig,3,3|2,Exact,
+'20,Pig,Rare,Dynamites,2,Trick,Exact (V7.5),"Dec 17, 2020 V7.5 Collection (2, Trick, -2/-3 hp + -1 hp all other enemies)"
+'20,Pig,Rare,Emperor Piglatine,6,3|3,Jun '20 SW,"Merged Jun 7, 2020 Collection ('Emperor Palpatine', 6/7, Lane-Strike); returned V2 P1"
+'20,Pig,Common,Farmer pig,3,2|2,Renamed,Direct rename of '20 V7 'Farmer'
+'20,Pig,Rare,Fat pig,4,2|6,FLAGGED,In Dec 2019 'V6-7' binder section; first spreadsheet appearance is '20 V7 Basics
+'20,Pig,Rare,Ghost,4,5|4,Exact,
+'20,Pig,Rare,Grand Moff Tarkin (5-cost),5,4|7,Jun '20 SW,"Merged Jun 7, 2020 Collection ('Grand Moff Takin', 6, 4|5); cut Jun 29, returned V3"
+'20,Pig,Rare,Hambo,3,2|4,Exact (V7.5),"Dec 20, 2020 V7.5 Collection (3, 2|4, When a pig is hurt, deal -2 hp to Nest)"
+'20,Pig,Common,Handsome pig,2,2|2,Exact,
+'20,Pig,Rare,Helipig,2,3|2,Exact,
+'20,Pig,Common,Imperial guard,4,4|4,Jun '20 SW (Check),Added Jun 20 ('Imperial officer pig') -> Jun 23 ('Imperial officer') Collection; verify entity match
+'20,Pig,Common,Ironclad,1,Trick,Exact,
+'20,Pig,Common,Jabba the Hog,3,3|3,Jun '20 SW,"Merged Jun 7, 2020 Collection ('Jabba the Hutt', 4, 4|4); cut Jun 29, returned V2 P1"
+'20,Pig,Common,Jango Fatt,7,5|5,Jun '20 SW,Batch 5 Jun 5 ('Janga Fett') -> Collection Jun 20 ('Boba Fatt'); returned V2 P1
+'20,Pig,Legendary,King pig,7,6|6,Exact,Moved out of '18 per user (Hero in V4-V6; first card sheet Aug 2020 V7)
+'20,Pig,Rare,King smack XXL,0,Trick,Exact,
+'20,Pig,Common,Lick,3,Trick,Exact,
+'20,Pig,Common,Lumber pig,1,1|2,Exact (V7.5),"Dec 17, 2020 V7.5 Collection (1, 1|1, Shield 1)"
+'20,Pig,Rare,Marble loot crate,4,Trick,Exact,
+'20,Pig,Common,Matey,2,2|2,Exact,
+'20,Pig,Rare,Night of the living pork,5,Trick,Exact,
+'20,Pig,Rare,Ninja master,5,6|5,Exact,
+'20,Pig,Rare,Overwhelm,3,Trick,Exact,
+'20,Pig,Rare,Piggy sub,3,2|4,Exact (Dec '20),"Dec 24, 2020 Collection (3, Legendary, Can't be hurt this and every other round)"
+'20,Pig,Rare,Pigiana Jones,3,4|5,Exact,
+'20,Pig,Common,Pigmy shooters,5,2|5,Exact (Sep '20),"Sep 2, 2020 Collection (7, 3|5 Tri-Strike -> Dec 17: 5, 2|4 Tri-Strike)"
+'20,Pig,Common,Pirate,4,4|4,Exact,
+'20,Pig,Common,Plunger bow,2,Trick,Exact,
+'20,Pig,Legendary,Poison cloud,1,Trick,Exact (Jun '20),"Jun 20, 2020 Collection (1, Trick, Everything gets -1 hp; cut Jul 3, returned V2 P1)"
+'20,Pig,Legendary,Primeval Frost hog,5,8|8,Exact,
+'20,Pig,Rare,Prince Porky,4,4|5,Exact,
+'20,Pig,Common,Pumpkin pig,5,4|5,Exact,
+'20,Pig,Common,Pyropig,4,3|4,Exact,
+'20,Pig,Common,Red Ninja,4,2|2,Exact,
+'20,Pig,Common,Rogue,2,2|3,Exact,
+'20,Pig,Rare,Rogue leader,2,1|4,Exact (Jun '20),"Jun 19, 2020 Collection (5, 3|6, All pigs attack chosen targets)"
+'20,Pig,Rare,Royal guard (Epic),5,3|4,Exact,
+'20,Pig,Common,Scrap machine,3,Sigil,Exact (Jun '20),"Jun 5, 2020 Collection (3, Trick, destroyed pigs heal hero / return to hand)"
+'20,Pig,Rare,Scuba pig,6,4|5,Exact,
+'20,Pig,Common,Snow pig,4,6|3,Exact,User clarified modern Snow pig & Tiny snow pig are AB Epic ushanka/popsicle pigs -> '20 V7
+'20,Pig,Common,Snowtrooper,1,2|1,Jun '20 SW,"Added Jun 20, 2020 Collection (2, 2|3 Lane-Strike); replaced Jun 21, returned V2 P1"
+'20,Pig,Common,Super glue,3,Sigil,Exact,
+'20,Pig,Common,Swimmer pig,3,2|4,Exact,
+'20,Pig,Rare,Sword spirit,2,2|3,Exact (Jun '20),"Jun 20, 2020 Collection (7, 2|10, Birds can't play tricks)"
+'20,Pig,Rare,Test piggy,1,2|1,Exact,
+'20,Pig,Legendary,The Pork Star,7,Sigil,Jun '20 SW,"Merged Jun 7, 2020 Collection ('Death star', 7, 0|7 -> 0|8); cut Jun 29, returned V2 P1"
+'20,Pig,Common,TIE Fighter pilot,2,1|2,Jun '20 SW,"Added Jun 20, 2020 Collection (5, 4|4, All pigs have Track); cut Jun 29, returned V3"
+'20,Pig,Common,Tiny snow pig,2,4|1,Exact,
+'20,Pig,Common,TNT,5,Trick,Debate,Kept in '20 (Dec '19 V6-7 Basic); took '17/'18 'Lice Swarm'/'Bird flu' Basic slot while Bird flu stayed
+'20,Pig,Legendary,Turbo charge,2,Trick,Exact (Jun '20),"Jun 21, 2020 Collection (6, Trick, All pig cards do double damage for 2 rounds)"
+'20,Pig,Common,Tusken Raider,3,4|4,Jun '20 SW,"Added Jun 20, 2020 Collection (2, 2|3 -> Jun 22: 5, Trick); cut Jun 29, returned V2 P1"
+'20,Pig,Rare,Wealthy rogue,3,1|3,Exact (Jun '20),"Jun 19, 2020 Collection (4, 2|5, When hurt: draw a card)"
+'20,Pig,Common,Wizpig,7,5|7,Exact,
+'20,Pig,Rare,Zam Weasel,1,1|1,Jun '20 SW,"Added Jun 21 ('Zam Wesell') -> Jun 23 ('Zam Weasel') Collection (2, 2|2); returned V2 P1"
+'20,Pig,Rare,Zombie Knight,5,5|4,Exact,
+'21,Bird,Legendary,Altruistic Matilda,4,3|4,Exact,
+'21,Bird,Common,Arena Terence,3,3|3,Exact,
+'21,Bird,Rare,"Blues, Bluestreak",4,2|4,Exact,
+'21,Bird,Legendary,"Chuck, Bumblebee",2,2|2,Exact,
+'21,Bird,Common,Eggbot,2,3,Exact,
+'21,Bird,Common,Hal as Grimlock,3,2|3,Exact,
+'21,Bird,Common,Hard blow,2,Trick,Exact,
+'21,Bird,Rare,Hatchling Bomb,3,2|3,Exact,
+'21,Bird,Common,Hatchling Chuck,6,3|6,Exact,
+'21,Bird,Common,Hatchling Red,3,2|4,Exact,
+'21,Bird,Rare,Hatchling Silver,4,2|3,Exact,
+'21,Bird,Common,Hatchling Stella,4,4|4,Exact,
+'21,Bird,Rare,Matilda's medicine,1,Trick,Exact,
+'21,Bird,Legendary,Off duty Red,5,3|5,Exact,
+'21,Bird,Common,Prankster Blues,2,2|2,Exact,
+'21,Bird,Common,Quick Draw,3,Trick,Exact,
+'21,Bird,Common,"Red, Optimus Prime",1,2|1,Exact,
+'21,Bird,Common,Santa Terence,3,3|2,Exact,
+'21,Bird,Common,Sleeping Terence,4,5|5,Exact,
+'21,Bird,Legendary,Terence as Heatwave,2,2|3,Exact,
+'21,Bird,Common,Waiter Chuck,4,3|3,Exact,
+'21,Bird,Common,Whip up,0,Trick,Exact,
+'21,Pig,Rare,Age race,2,Trick,Exact,
+'21,Pig,Rare,Announcer pig,3,3|2,Exact,
+'21,Pig,Common,Guard knight,4,4|3,Exact,
+'21,Pig,Rare,Happy birthday!,6,Trick,Exact,
+'21,Pig,Legendary,King Pig as Bludgeon,4,2|2,Exact,
+'21,Pig,Common,Lancer,4,4|5,Exact,
+'21,Pig,Common,"Large pig, Skywarp",3,4|2,Exact,
+'21,Pig,Common,Lightning pig,4,2|5,Exact,
+'21,Pig,Rare,Ninja bowman,4,4|4,Exact,
+'21,Pig,Common,"Pig, Starscream",2,2|1,Exact,
+'21,Pig,Common,Pirate veteran,4,4|4,Exact,
+'21,Pig,Common,Sabotage,2,Trick,Exact,
+'21,Pig,Common,"Small pig, Thundercracker",1,1|2,Exact,
+'21,Pig,Legendary,Ultra fat pig,4,4|5,Exact,
+'21,Pig,Rare,Vigorous training,4,Trick,Exact,
+'21,Pig,Common,Witch pig,3,3|3,Exact,
+'21,Pig,Rare,Wooden loot crate,3,Trick,Exact,
+'22,Bird,Rare,Ambush Matilda,2,2|2,Exact,
+'22,Bird,Common,Aura of Fortitude,3,Sigil,Exact,
+'22,Bird,Common,Bad hair Chuck,1,3,Exact,
+'22,Bird,Common,Beatrice,1,2|3,Exact,
+'22,Bird,Common,Blowtorch,2,Trick,Exact,
+'22,Bird,Rare,"Bomb, Drift",2,3|5,Exact,
+'22,Bird,Common,Boulder bros,2,1|2,Exact,
+'22,Bird,Legendary,"Bubbles, Jazz",3,3|2,Exact,
+'22,Bird,Common,Butterfly,2,2|2,Exact,
+'22,Bird,Legendary,Capt'n,6,4|6,Exact,
+'22,Bird,Legendary,Charged Bomb,4,4|4,Exact,
+'22,Bird,Rare,Charged Chuck,5,5|4,Exact,
+'22,Bird,Common,Charged Matilda,2,3|1,Exact,
+'22,Bird,Common,Charged Red,4,3|3,Exact,
+'22,Bird,Common,Chuck's fans,2,2|2,Exact,
+'22,Bird,Common,Cleric,3,3|3,Exact,
+'22,Bird,Common,Cobalt Plateaus,3,Sigil,Exact,
+'22,Bird,Rare,Courtney,3,1|3,Exact,
+'22,Bird,Common,Defend,3,Trick,Exact,
+'22,Bird,Legendary,Destruct-o-meter,1,Sigil,Exact,
+'22,Bird,Legendary,Dogzilla,4,2|5,Exact,
+'22,Bird,Legendary,Dramatic entrance,2,Trick,Exact,
+'22,Bird,Rare,Dramatic return,1,Sigil,Exact,
+'22,Bird,Common,Dream cloud,3,Trick,Exact,
+'22,Bird,Common,Druid,2,2|2,Exact,
+'22,Bird,Common,Duel of honor,0,Trick,Exact,
+'22,Bird,Rare,Duplication station,4,Sigil,Exact,
+'22,Bird,Rare,Dylan,2,2|3,Exact,
+'22,Bird,Legendary,Egg of wonders,2,Sigil,Exact,
+'22,Bird,Common,Energize,5,Sigil,Exact,
+'22,Bird,Legendary,Energonicons,1,Trick,Exact,
+'22,Bird,Common,Fake Chuck,2,4|3,Exact,
+'22,Bird,Rare,Frost savage,3,3|4,Exact,
+'22,Bird,Legendary,Gaia,4,4|3,Exact,
+'22,Bird,Rare,Gary,5,4|4,Exact,
+'22,Bird,Common,Guardian,7,6|6,Exact,
+'22,Bird,Common,Harvey,3,3|3,Exact,
+'22,Bird,Common,Homing bird,5,5|5,Exact,
+'22,Bird,Rare,Jumbled Hatchlings,1,1|1,Exact,
+'22,Bird,Common,Lightning bird,4,2|4,Exact,
+'22,Bird,Rare,Mage,3,1|4,Exact,
+'22,Bird,Legendary,"Matilda, Nautica",2,1|2,Exact,
+'22,Bird,Common,Mighty Basketball,2,Trick,Exact,
+'22,Bird,Legendary,Mighty dragon,6,4|5,Exact,
+'22,Bird,Common,Mighty Eagle's mountain,3,Sigil,Exact,
+'22,Bird,Rare,"Mighty eagle, Alpha trion",5,4|4,Exact,
+'22,Bird,Common,Minimize,3,Trick,Exact,
+'22,Bird,Common,Mirror image,1,3|2,Exact,User confirmed '22 AB&BP V1 (Gnome kept its own name lineage)
+'22,Bird,Common,Mirror reflection,2,3|4,Exact,
+'22,Bird,Rare,Monster Chuck,2,1|3,Exact,
+'22,Bird,Common,Monster Red,4,3|3,Exact,
+'22,Bird,Common,Noble sacrifice,2,Sigil,Exact,
+'22,Bird,Common,Nursery,4,Sigil,Exact,
+'22,Bird,Rare,Off duty Matilda,3,4|3,FLAGGED,"Debuted as 'Off-duty Matilda' in '22 V1, absent in '23 V2 P1, returned in '24"
+'22,Bird,Common,Old Nesting Burrows,4,Sigil,Exact,
+'22,Bird,Rare,Orange potion,3,Sigil,Exact,
+'22,Bird,Legendary,Paladin,3,3|4,Exact,
+'22,Bird,Common,Princess,2,1|3,Exact,
+'22,Bird,Rare,Rainbird,4,4|4,Exact,
+'22,Bird,Common,Samurai,5,5|5,Exact,
+'22,Bird,Rare,Scouting Blues,2,2|1,Exact,
+'22,Bird,Rare,"Silver, Windblade",3,3|3,Exact,
+'22,Bird,Rare,Skulkers,1,1|4,Exact,
+'22,Bird,Rare,Smash hard,5,Trick,Exact,
+'22,Bird,Common,Smash soft,2,Trick,Exact,
+'22,Bird,Rare,Snapping flower,1,1|2,Exact,
+'22,Bird,Common,Spies,1,1|1,Exact,
+'22,Bird,Legendary,Statue of Mighty Eagle,8,Trick,Exact,
+'22,Bird,Legendary,"Stella, Arcee",4,4|4,Exact,
+'22,Bird,Legendary,Sugar-rushed Bubbles,3,1|3,Exact,
+'22,Bird,Rare,Summoning stone,3,6|6,Exact,
+'22,Bird,Common,Super bomb,4,3|5,Exact,User ruled NOT '18/'19: entity too different from '19 'Edward'; true debut = '22 V1
+'22,Bird,Rare,Swimming Terence,2,2|2,Exact,
+'22,Bird,Legendary,Teleporting Terence,5,2|6,Exact,
+'22,Bird,Rare,The bird that cried pig,3,3|3,Exact,
+'22,Bird,Legendary,Thunder Chuck,5,5|6,Exact,
+'22,Bird,Common,Thunderbird,5,5|5,Exact,
+'22,Bird,Common,TNT drop,1,Trick,Exact,
+'22,Bird,Common,Treasure hunters,3,2|3,Exact,
+'22,Bird,Common,Truculent Red,8,4|4,Exact,
+'22,Bird,Rare,Vengeful crest,3,Sigil,Renamed,Direct rename of '22 V1 / '23 V2 P1 'Avenging grounds'
+'22,Bird,Common,Witch,2,2|2,Exact,
+'22,Bird,Common,Wizard,5,5|5,Exact,
+'22,Pig,Rare,Agent pig,2,1|3,Exact,
+'22,Pig,Common,Air force ramp,4,Sigil,FLAGGED,Related to '21 V8 'Air force shed' (reworked ability)
+'22,Pig,Common,Apprentice,1,2|1,Exact,
+'22,Pig,Common,Assembly line,4,Trick,Exact,
+'22,Pig,Legendary,Bat pig,2,3|2,Exact,
+'22,Pig,Legendary,Bomb patch,3,Trick,Exact,
+'22,Pig,Rare,Bombina,2,2,Exact,
+'22,Pig,Common,Burping pig,2,2|2,Exact,
+'22,Pig,Common,Cabbage pig,3,3|1,Exact,
+'22,Pig,Rare,Captain Redbeard,3,3|2,Exact,
+'22,Pig,Legendary,"Chef pig, Soundwave",6,5|6,Exact,
+'22,Pig,Common,Chieftain,6,6|6,Exact,
+'22,Pig,Rare,Clam pig,3,2|3,Exact,
+'22,Pig,Common,Crackdown,5,Trick,Exact,
+'22,Pig,Common,Crash Landing,2,Trick,Exact,
+'22,Pig,Rare,Crocodile pigs,2,1|3,Exact,
+'22,Pig,Common,Dancing pigs,3,3|3,Exact,
+'22,Pig,Legendary,Dark knight,3,2|4,Exact,
+'22,Pig,Rare,Dark shaman,5,3|5,Exact,
+'22,Pig,Rare,DJ pig,6,3|3,Exact,
+'22,Pig,Common,Eagle detector,1,Sigil,Exact,
+'22,Pig,Legendary,El Porkado,1,Sigil,Exact,
+'22,Pig,Rare,Emblem of the Underdog,4,Sigil,Exact,
+'22,Pig,Common,Emergency Provisions,6,Trick,Exact,
+'22,Pig,Common,Energy drain,2,Trick,Exact,
+'22,Pig,Rare,Epic Sax pig,7,5|6,Exact,
+'22,Pig,Common,Farting pig,2,1|3,Exact,
+'22,Pig,Common,Feed the King,3,Trick,Exact,
+'22,Pig,Rare,Firecrackers,4,Trick,Exact,
+'22,Pig,Rare,Firefighter pigs,3,3|3,Exact,
+'22,Pig,Common,"Foreman pig, Lockdown",5,3|7,Exact,
+'22,Pig,Legendary,Front line,3,Trick,Exact,
+'22,Pig,Legendary,Frozen Primeval,2,Sigil,Exact,
+'22,Pig,Legendary,Gardener pig,4,4|3,Exact,
+'22,Pig,Rare,Graveyard,2,Sigil,Exact,
+'22,Pig,Legendary,"Helmet pig, Galvatron",3,2|1,Exact,
+'22,Pig,Rare,Iceball,2,Trick,Exact,
+'22,Pig,Common,Jester pig,3,3|3,Exact,
+'22,Pig,Common,Knight pig,2,2|2,Exact,
+'22,Pig,Common,Leprechaun pig,2,2|1,Exact,
+'22,Pig,Rare,Little ninja,2,1|3,Exact,
+'22,Pig,Common,Magnet,0,Trick,Exact,
+'22,Pig,Rare,Marine knight,3,4|3,Exact,
+'22,Pig,Common,Minion leader,2,2|2,Exact,
+'22,Pig,Common,Minion pig,1,3|1,Exact,
+'22,Pig,Common,Missile strike,2,Trick,Exact,
+'22,Pig,Legendary,Octopus pig,5,5|5,Exact,
+'22,Pig,Rare,Painter pig,2,1|1,Exact,
+'22,Pig,Rare,Pig city,3,Sigil,Exact,
+'22,Pig,Rare,Pig drone,1,Sigil,Renamed,Debuted '22 V1 as 'Eagle mountain' -> renamed 'Pig drone' (AB Movie 2 spy drone); separate from '19 ABSW Pig drone (-> TIE Fighter)
+'22,Pig,Common,Pig pen,4,Sigil,Exact,
+'22,Pig,Legendary,Pig plot potion,3,Trick,Exact,
+'22,Pig,Legendary,Pig snot,1,Trick,Exact,
+'22,Pig,Common,Piggy bank,2,Sigil,Exact,
+'22,Pig,Common,Pirate captain,7,7|7,Exact,
+'22,Pig,Common,Porcula,4,3|4,Exact,
+'22,Pig,Legendary,Porkatron,2,2|3,Exact,
+'22,Pig,Rare,Protect,3,Trick,Exact,
+'22,Pig,Common,Reckless pig,2,5|3,Exact,
+'22,Pig,Common,Slappy-go-lucky,3,4|5,Exact,
+'22,Pig,Rare,Snail pig,2,3|2,Exact,User confirmed '22 AB&BP V1 (different entity from '20-'21 Pig in a box)
+'22,Pig,Common,Snowy mountains,3,Sigil,Exact,
+'22,Pig,Rare,Soldier pig,1,1|2,Exact,
+'22,Pig,Rare,Superpork,4,2|2,Exact,
+'22,Pig,Common,Taco,2,Trick,Exact,
+'22,Pig,Common,Tentacle,1,3|2,Exact,
+'22,Pig,Common,The Push-button,3,Trick,Exact,
+'22,Pig,Rare,The Toothswinger,2,Sigil,Exact,
+'22,Pig,Common,Trash collector pig,1,1|2,Exact,
+'22,Pig,Rare,Trojan egg,1,2,Exact,
+'22,Pig,Common,Trumpet pigs,4,3|4,Exact,
+'22,Pig,Common,Weaken,4,Sigil,Exact,
+'23,Bird,Legendary,Betrayal,3,Trick,Exact,
+'23,Bird,Rare,Blue Padawan,1,2|1,Exact,
+'23,Bird,Common,Blue Squadron,3,3|3,Exact,
+'23,Bird,Legendary,Chain reaction!,3,Trick,Exact,
+'23,Bird,Common,Chill Blues,2,3|5,Exact,
+'23,Bird,Common,Circus Blues,3,3|3,Exact,
+'23,Bird,Common,Dagobah,3,Sigil,Exact,
+'23,Bird,Common,Gardening Matilda,2,3|3,Exact,
+'23,Bird,Common,Jewel,1,1|2,Exact,
+'23,Bird,Legendary,Melody,4,3|4,Exact,
+'23,Bird,Rare,Mighty Eagle's dojo,4,Sigil,Exact,
+'23,Bird,Common,Ninja Chuck,2,4|4,Exact,
+'23,Bird,Common,Peckmé Amidala,5,4|4,Exact,
+'23,Bird,Common,Rocket bird,3,1|2,Exact,
+'23,Bird,Rare,Second life,2,Trick,Exact,
+'23,Bird,Common,Sleepwalking Bomb,3,3|5,Exact,
+'23,Bird,Common,Sweets of doom,1,Trick,Exact,
+'23,Bird,Legendary,Tatooine,7,Sigil,Exact,
+'23,Bird,Common,Telebird,6,6|6,Exact,
+'23,Bird,Rare,Toy hogger Terence,4,3|3,Exact,
+'23,Bird,Common,Wicket,4,3|3,FLAGGED,V5/V6 '19 'Wicket' was renamed to Golden Duck; current 4-cost 3|3 unit debuted in '23 V2 P1
+'23,Pig,Common,Alien TNT,3,Trick,Exact,
+'23,Pig,Common,AT-ST,3,3|3,Exact,
+'23,Pig,Common,Battle droid,2,2|2,Exact,
+'23,Pig,Rare,Bounty,1,Trick,Exact,
+'23,Pig,Legendary,Call undead,8,Trick,Exact,
+'23,Pig,Rare,Ceremony pig,2,3,Exact,
+'23,Pig,Legendary,Copypig,3,2|3,Exact,
+'23,Pig,Legendary,Dynamite pig,4,2|4,Exact,
+'23,Pig,Rare,Emblem of Resilience,1,Sigil,Exact,
+'23,Pig,Common,Flying search pig,4,3|4,Exact,
+'23,Pig,Rare,General Grunter,3,3|3,Exact,
+'23,Pig,Common,Greedork,5,6|8,Exact,
+'23,Pig,Common,Host pig,3,3|2,Exact,
+'23,Pig,Common,Imperial Probe Droid,2,2|2,Exact,
+'23,Pig,Common,Join the Pork side,5,Trick,Exact,
+'23,Pig,Legendary,Lard Vader,14,6|6,Exact,
+'23,Pig,Rare,Leech,3,Trick,Exact,
+'23,Pig,Common,Mynhogs,3,3|3,Exact,
+'23,Pig,Common,Pharaoh pig,6,5|4,Exact,
+'23,Pig,Common,Poltergeist,2,2|1,Exact,
+'23,Pig,Rare,Righty (2-cost Grand Moff Tarkin),2,2|3,Exact,
+'23,Pig,Rare,Royal guard,2,2|3,Exact,
+'23,Pig,Common,Test site,2,Sigil,Exact,
+'23,Pig,Common,TNT rocket,1,Trick,Exact,
+'23,Pig,Legendary,Warhog,2,2|3,Exact,
+'24,Pig,Common,Dance party,5,Sigil,Replaced Draft,First named in May 2024 V2 P2; filled blank 5-cost Land placeholder 'Naboo' from '23 V2 P1
+'24,Pig,Legendary,The Superweapon,3,Sigil,Exact (V2 P2),First appeared in May 2024 V2 P2 (no expansion wave in V2 P2; solo Pig Legendary Sigil addition)
+'25,Bird,Common,Anger management,3,Trick,Exact,
+'25,Bird,Rare,Avian Academy,7,Trick,Exact,
+'25,Bird,Rare,Chemical spill,2,Sigil,Exact,
+'25,Bird,Rare,Cloud city,2,Sigil,Exact,
+'25,Bird,Common,Dragon leaflet,2,3|3,Exact,
+'25,Bird,Common,Egg Blues,2,3,Exact,
+'25,Bird,Legendary,Fire orb,3,Trick,Exact,
+'25,Bird,Common,Flower sprouts,2,Sigil,Exact,
+'25,Bird,Legendary,Gordon,7,2|2,Exact,
+'25,Bird,Common,Hazel,1,1|1,Exact,
+'25,Bird,Common,Hot sauce,1,Trick,Exact,
+'25,Bird,Common,Hoth,2,Sigil,Exact,
+'25,Bird,Rare,Jo,4,3|4,Exact,
+'25,Bird,Common,Leif,0,1|1,Exact,
+'25,Bird,Common,Medic Red,2,1|2,Exact,
+'25,Bird,Common,Mighty Eagle's sword,2,Trick,Exact,
+'25,Bird,Legendary,"Red, the hero",7,5|5,Exact,
+'25,Bird,Rare,Rolling cabbage,3,Trick,Exact,
+'25,Bird,Legendary,Ruby,3,3|3,Exact,
+'25,Bird,Common,Scary Blues,1,2|1,Exact,
+'25,Bird,Common,Scary Bomb,3,4|5,Exact,
+'25,Bird,Common,Scary Chuck,3,2|1,Exact,
+'25,Bird,Common,Scary Matilda,3,4|5,Exact,
+'25,Bird,Common,Scary Terence,6,6|7,Exact,
+'25,Bird,Common,Secret meeting,3,Trick,Exact,
+'25,Bird,Common,Shooting star,6,Trick,Exact,
+'25,Bird,Common,Soccer boy,1,2|3,Exact,
+'25,Bird,Rare,Speed dating,1,Sigil,Exact,
+'25,Bird,Common,Striped bird,2,2|1,Exact,
+'25,Bird,Legendary,The Cellar of Dynamite,5,Sigil,Exact,
+'25,Bird,Legendary,The Eggspark,3,Trick,Exact,
+'25,Bird,Common,The Mighty Eagle song,2,Trick,Exact,
+'25,Bird,Common,Toy Slingshot,4,Trick,Exact,
+'25,Pig,Common,Band pigs,2,1|2,Exact,
+'25,Pig,Common,Bird trap,1,Trick,Exact,
+'25,Pig,Common,Bunny pig,2,3|1,Exact,
+'25,Pig,Common,Butler pig,2,2|2,Exact,
+'25,Pig,Common,Cascading explosion,5,Trick,Exact,
+'25,Pig,Rare,Catapult,3,Sigil,Exact,
+'25,Pig,Common,City walls,2,5,Exact,
+'25,Pig,Common,Dummy opera bird,4,4|4,Exact,
+'25,Pig,Common,Egg pigs,1,2|1,Exact,
+'25,Pig,Common,Energy surge,2,Sigil,Exact,
+'25,Pig,Common,Haunted claw,3,Trick,Exact,
+'25,Pig,Common,Haunting spirits,6,Trick,Exact,
+'25,Pig,Common,Herd mentality,2,Sigil,Exact,
+'25,Pig,Rare,Hot dog vendor,8,8|8,Exact,
+'25,Pig,Common,Jeweler pig,2,3|1,Exact,
+'25,Pig,Legendary,Landfill,5,Sigil,Exact,
+'25,Pig,Common,Naval mine,2,Sigil,Exact,
+'25,Pig,Common,Old helmet pig,2,2|2,Exact,
+'25,Pig,Common,Opera pig,5,3|3,Exact,
+'25,Pig,Rare,Piglantis,4,Sigil,Exact,
+'25,Pig,Common,Piglet,0,1|1,Exact,
+'25,Pig,Common,Prisoner pig,2,4|5,Exact,
+'25,Pig,Legendary,Queen pig,4,4|4,FLAGGED,Took '21 V8 'Air force shed' snout-carryover ability in '25 V3
+'25,Pig,Common,Recruit,7,Trick,Exact,
+'25,Pig,Common,Robo-tilda,3,1|5,Exact,
+'25,Pig,Common,Salvage,3,Trick,Exact,
+'25,Pig,Common,Scarecrow pig,2,2|2,Exact,
+'25,Pig,Common,Shark pigs,1,1|1,Exact,
+'25,Pig,Common,Toucan pig,2,2|2,Exact,
+'25,Pig,Rare,Window washer pig,1,1|2,Exact,

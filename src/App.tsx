@@ -82,9 +82,9 @@ import { parseDraftTargetWins, toDeckList, type DraftPlayerView, type DraftTarge
 import { ReplayView } from './components/ReplayView';
 import { LoadReplayModal } from './components/ReplayShareModals';
 import {
-  decodeReplayPayload,
   defaultPerspectiveForReplay,
-  extractReplayPayloadFromHash,
+  extractReplayIdFromHash,
+  fetchReplayFromServer,
 } from './replay/replaySerialization';
 import { getLastCompletedReplay, storeCompletedReplay } from './replay/replayStore';
 import type { ReplayData } from './replay/replayTypes';
@@ -218,6 +218,7 @@ interface RecallFlyItem {
   dy: number;
   width: number;
   height: number;
+  startScale: number;
   durationMs: number;
 }
 
@@ -993,10 +994,12 @@ export default function App() {
     const durationMs = spMs(1600);
     let ox = 0;
     let oy = 0;
-    if (isBase) {
-      const key = el.id || 'base';
+    if (!isHeal) {
+      const key = isBase
+        ? el.id || 'base'
+        : el.getAttribute('data-testid') || el.id || `${Math.round(r.left)}:${Math.round(r.top)}`;
       const groupId = baseDmgGroupIdRef.current;
-      // Only stagger Nest/Castle damage numbers from the same triggered event (never across separate combat lanes or actions)
+      // Stagger simultaneous hits on the same base or unit slot (e.g., Knight intercepting Nest damage during TNTs)
       const sameEvent = (baseDmgOffsetsRef.current[key] || []).filter(
         (entry) => entry.groupId === groupId
       );
@@ -1032,11 +1035,18 @@ export default function App() {
   }, [spMs]);
 
   const spawnRecallAnimation = useCallback(
-    (recallEvents: GameEvent[], mySide: Side) => {
+    (recallEvents: GameEvent[], mySide: Side, targetHand: PlayerView['me']['hand'] = []) => {
       const handEl = document.getElementById('player-hand');
       const oppDeckEl = document.getElementById('opp-deck-slot');
       const lanesEl = document.getElementById('lanes-grid');
       const dur = spMs(animTimingRef.current.RECALL || 480);
+      const sortedTargetHand = [...targetHand].sort(
+        (a, b) => a.cost - b.cost || (cardsRef.current[a.key]?.name || '').localeCompare(cardsRef.current[b.key]?.name || '')
+      );
+      const totalOppRecalls = recallEvents.filter(
+        (ev) => !ev.vanished && (ev.origOwner ?? ev.side) !== mySide
+      ).length;
+      let oppRecallIdx = 0;
 
       for (const ev of recallEvents) {
         if (!ev.side || !ev.lane || !ev.key) continue;
@@ -1046,32 +1056,83 @@ export default function App() {
         const fr = fromEl.getBoundingClientRect();
         const fromX = fr.left + fr.width / 2;
         const fromY = fr.top + fr.height / 2;
+        const fromCardW = Math.max(66, fr.width * 0.94);
 
         const origSide: Side = ev.origOwner ?? ev.side;
         const toMe = origSide === mySide;
         let toX = fromX;
         let toY = toMe ? window.innerHeight - 72 : 46;
+        let cardW = fromCardW;
+        let cardH = Math.max(48, cardW * (2.5 / 3.5));
 
-        if (toMe && handEl) {
-          const hr = handEl.getBoundingClientRect();
-          toX = hr.left + hr.width / 2;
-          toY = hr.top + Math.min(hr.height * 0.45, 56);
+        if (ev.vanished) {
+          if (toMe && handEl) {
+            const hr = handEl.getBoundingClientRect();
+            toX = hr.left + hr.width / 2;
+            toY = hr.top + Math.min(hr.height * 0.45, 56);
+          } else if (!toMe) {
+            const refEl = oppDeckEl || lanesEl;
+            if (refEl) {
+              const or = refEl.getBoundingClientRect();
+              toX = lanesEl ? lanesEl.getBoundingClientRect().left + lanesEl.getBoundingClientRect().width / 2 : or.left + or.width / 2;
+              toY = Math.max(24, or.top - 12);
+            }
+          }
+        } else if (toMe && handEl) {
+          const domSlot = ev.uid != null ? document.getElementById(`hand-card-${ev.uid}`) : null;
+          if (domSlot) {
+            const cr = domSlot.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0) {
+              cardW = cr.width;
+              cardH = cr.height;
+            }
+            toX = cr.left + cr.width / 2;
+            toY = cr.top + cr.height / 2;
+          } else if (sortedTargetHand.length > 0) {
+            const hr = handEl.getBoundingClientRect();
+            const cols = sortedTargetHand.length > 8 ? 5 : 4;
+            cardW = (hr.width - (cols - 1) * 6) / cols;
+            cardH = cardW * (2.5 / 3.5);
+            const handIndex = sortedTargetHand.findIndex((c) => c.uid === ev.uid);
+            const slotIdx = handIndex >= 0 ? handIndex : Math.max(0, sortedTargetHand.length - 1);
+            const col = slotIdx % cols;
+            const row = Math.floor(slotIdx / cols);
+            toX = hr.left + col * (cardW + 6) + cardW / 2;
+            toY = hr.top + 8 + row * (cardH + 6) + cardH / 2;
+          } else {
+            const hr = handEl.getBoundingClientRect();
+            toX = hr.left + hr.width / 2;
+            toY = hr.top + Math.min(hr.height * 0.45, 56);
+          }
         } else if (!toMe) {
-          const refEl = oppDeckEl || lanesEl;
-          if (refEl) {
-            const or = refEl.getBoundingClientRect();
-            toX = lanesEl ? lanesEl.getBoundingClientRect().left + lanesEl.getBoundingClientRect().width / 2 : or.left + or.width / 2;
-            toY = Math.max(24, or.top - 12);
+          // New cards always enter the opponent's hand as the left-most card from the player's perspective.
+          const sideIdx = oppRecallIdx++;
+          const oppSlotIdx = Math.max(0, totalOppRecalls - 1 - sideIdx);
+          const oppCardEl =
+            document.getElementById(`opp-hand-card-${oppSlotIdx}`) ||
+            document.getElementById('opp-hand-card-0') ||
+            document.getElementById('opp-hand-row');
+          if (oppCardEl) {
+            const cr = oppCardEl.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0) {
+              if (oppCardEl.id === 'opp-hand-row') {
+                cardH = cr.height;
+                cardW = cardH * (3.5 / 2.5);
+              } else {
+                cardW = cr.width;
+                cardH = cr.height;
+              }
+            }
+            toX = cr.left + cr.width / 2;
+            toY = cr.top + cr.height / 2;
           }
         }
 
+        const startScale =
+          !ev.vanished && cardW > 0 && fromCardW > 0
+            ? Math.max(0.65, Math.min(2.4, fromCardW / cardW))
+            : 1;
         const id = fxIdRef.current++;
-        const cardW = Math.max(66, fr.width * 0.94);
-        const cardH = Math.max(48, cardW * (2.5 / 3.5));
-
-        if (toMe && !ev.vanished && ev.uid != null) {
-          setHiddenDrawUids((prev) => new Set(prev).add(ev.uid!));
-        }
 
         setRecallFlies((prev) => [
           ...prev,
@@ -1087,20 +1148,25 @@ export default function App() {
             dy: toY - fromY,
             width: cardW,
             height: cardH,
+            startScale,
             durationMs: dur,
           },
         ]);
 
         setTimeout(() => {
           setRecallFlies((prev) => prev.filter((r) => r.id !== id));
-          if (toMe && !ev.vanished && ev.uid != null) {
-            setHiddenDrawUids((prev) => {
-              const next = new Set(prev);
-              next.delete(ev.uid!);
-              return next;
-            });
+          if (!ev.vanished) {
+            if (toMe && ev.uid != null) {
+              setHiddenDrawUids((prev) => {
+                const next = new Set(prev);
+                next.delete(ev.uid!);
+                return next;
+              });
+            } else if (!toMe) {
+              setHiddenOppDrawCount((prev) => Math.max(0, prev - 1));
+            }
           }
-        }, dur + 40);
+        }, dur + 12);
       }
     },
     [spMs]
@@ -1833,7 +1899,7 @@ export default function App() {
             await waitPauseAware(A.SIGIL_ENTER);
           } else if (e.k === 'sigilCd') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'sigilCd' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'sigilCd' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -1854,7 +1920,7 @@ export default function App() {
             await waitPauseAware(nextIsDestroy ? Math.max(600, A.SIGIL_CD || 520) : (A.SIGIL_CD || 520));
           } else if (e.k === 'sigilDestroy') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'sigilDestroy' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'sigilDestroy' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -1938,7 +2004,7 @@ export default function App() {
           } else if (e.k === 'draw') {
             const isSor = !!e.sor;
             const drawGroup: GameEvent[] = [];
-            while (i < evs.length && ((evs[i].k === 'draw' && !!evs[i].sor === isSor) || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'draw' && !!evs[i].sor === isSor && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else drawGroup.push(evs[i++]);
             }
@@ -2011,7 +2077,7 @@ export default function App() {
             if (waitMs > 0) await waitPauseAware(waitMs);
           } else if (e.k === 'discard') {
             const discGroup: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'discard' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'discard' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else discGroup.push(evs[i++]);
             }
@@ -2145,14 +2211,15 @@ export default function App() {
             await waitPauseAware(A.LANE);
             i++;
           } else if (e.k === 'attack') {
+            baseDmgGroupIdRef.current += 1;
             const group: GameEvent[] = [];
             const hits: GameEvent[] = [];
             const pendingAttackHandCosts: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'attack' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'attack' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') pendingAttackHandCosts.push(evs[i++]);
               else group.push(evs[i++]);
             }
-            while (i < evs.length && (evs[i].k === 'hit' || evs[i].k === 'basehit' || evs[i].k === 'handCost')) {
+            while (i < evs.length && (((evs[i].k === 'hit' || evs[i].k === 'basehit') && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') pendingAttackHandCosts.push(evs[i++]);
               else hits.push(evs[i++]);
             }
@@ -2340,8 +2407,9 @@ export default function App() {
               await waitPauseAware(fullAttackWait - lungeResetDelay);
             }
           } else if (e.k === 'hit' || e.k === 'basehit') {
+            baseDmgGroupIdRef.current += 1;
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'hit' || evs[i].k === 'basehit' || evs[i].k === 'handCost')) {
+            while (i < evs.length && (((evs[i].k === 'hit' || evs[i].k === 'basehit') && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2441,7 +2509,7 @@ export default function App() {
           } else if (e.k === 'destroy') {
             const batch: GameEvent[] = [];
             const pendingDestroyHandCosts: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'destroy' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'destroy' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') pendingDestroyHandCosts.push(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2475,7 +2543,7 @@ export default function App() {
             await waitPauseAware(Math.max(A.DESTROY, unitDestroyDur));
           } else if (e.k === 'stun') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'stun' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'stun' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2491,11 +2559,46 @@ export default function App() {
             await waitPauseAware(inCombatMusicRef.current ? Math.max(A.STUN || 240, stunDur) : A.STUN || 240);
           } else if (e.k === 'recall') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'recall' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'recall' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
-            spawnRecallAnimation(batch, mySide);
+            const recalledMyUids = batch
+              .filter((rc) => !rc.vanished && (rc.origOwner ?? rc.side) === mySide && rc.uid != null)
+              .map((rc) => rc.uid!);
+            const recalledOppCount = batch.filter(
+              (rc) => !rc.vanished && (rc.origOwner ?? rc.side) !== mySide
+            ).length;
+            if (recalledMyUids.length > 0) {
+              setHiddenDrawUids((prev) => {
+                const next = new Set(prev);
+                for (const uid of recalledMyUids) next.add(uid);
+                return next;
+              });
+            }
+            if (recalledOppCount > 0) {
+              setHiddenOppDrawCount((prev) => prev + recalledOppCount);
+            }
+            const cur = viewRef.current || prevView;
+            let targetHand = cur.me.hand;
+            if (recalledMyUids.length > 0 || recalledOppCount > 0) {
+              const recalledSet = new Set(recalledMyUids);
+              const existingUids = new Set(cur.me.hand.map((h) => h.uid));
+              const added = nextView.me.hand.filter((h) => recalledSet.has(h.uid) && !existingUids.has(h.uid));
+              targetHand = added.length > 0 ? [...cur.me.hand, ...added] : cur.me.hand;
+              const partialView: PlayerView = {
+                ...cur,
+                me: { ...cur.me, hand: targetHand },
+                opp: {
+                  ...cur.opp,
+                  handCount: cur.opp.handCount + recalledOppCount,
+                },
+              };
+              viewRef.current = partialView;
+              setView(partialView);
+              await new Promise<void>((r) => requestAnimationFrame(() => r()));
+            }
+            spawnRecallAnimation(batch, mySide, targetHand);
             for (const rc of batch) {
               if (rc.side && rc.lane) {
                 const o = toOwner(rc.side);
@@ -2506,7 +2609,7 @@ export default function App() {
             await waitPauseAware(A.RECALL || 480);
           } else if (e.k === 'unitMove') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'unitMove' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'unitMove' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2540,7 +2643,7 @@ export default function App() {
             await waitPauseAware(180);
           } else if (e.k === 'statChange') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'statChange' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'statChange' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2591,11 +2694,11 @@ export default function App() {
             if (playUp) playStatBoostSound();
             if (playDown) playStatDebuffSound();
             if ((playUp || playDown) && i < evs.length) {
-              await waitPauseAware(260);
+              await waitPauseAware(evs[i].fxGroup !== e.fxGroup ? 380 : 260);
             }
           } else if (e.k === 'bubblePop' && e.side && e.lane) {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'bubblePop' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'bubblePop' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2631,7 +2734,7 @@ export default function App() {
             await waitPauseAware(180);
           } else if (e.k === 'baseHeal') {
             const batch: GameEvent[] = [];
-            while (i < evs.length && (evs[i].k === 'baseHeal' || evs[i].k === 'handCost')) {
+            while (i < evs.length && ((evs[i].k === 'baseHeal' && evs[i].fxGroup === e.fxGroup) || evs[i].k === 'handCost')) {
               if (evs[i].k === 'handCost') applyHandCostEvent(evs[i++]);
               else batch.push(evs[i++]);
             }
@@ -2649,7 +2752,7 @@ export default function App() {
             playStatBoostSound();
             syncBoard();
             if (i < evs.length) {
-              await waitPauseAware(220);
+              await waitPauseAware(evs[i].fxGroup !== e.fxGroup ? 380 : 220);
             }
           } else {
             i++;
@@ -3426,17 +3529,17 @@ export default function App() {
 
   const loadReplayFromUrlHash = useCallback(
     (hash: string): boolean => {
-      const payload = extractReplayPayloadFromHash(hash);
-      if (!payload) return false;
+      const id = extractReplayIdFromHash(hash);
+      if (!id) return false;
       history.replaceState(null, '', location.pathname + location.search);
-      void decodeReplayPayload(payload)
-        .then((replay) => {
-          openReplayViewer(replay);
-        })
-        .catch(() => {
+      void fetchReplayFromServer(id).then((res) => {
+        if (!res.ok) {
           playUiError();
-          showToast('Invalid or corrupted replay link.');
-        });
+          showToast(res.error || 'Invalid or missing replay link.');
+          return;
+        }
+        openReplayViewer(res.replay);
+      });
       return true;
     },
     [openReplayViewer, showToast]
@@ -4849,7 +4952,7 @@ export default function App() {
         return (
           <div
             key={rc.id}
-            className={`recall-fly-card ${rc.vanished ? 'is-vanished' : ''}`}
+            className={`recall-fly-card ${rc.vanished ? 'is-vanished' : !rc.toMe ? 'is-compact-opp' : ''}`.trim()}
             data-testid="recall-fly-card"
             style={{
               left: rc.fromX,
@@ -4858,10 +4961,13 @@ export default function App() {
               height: rc.height,
               ['--rc-dx' as string]: `${rc.dx}px`,
               ['--rc-dy' as string]: `${rc.dy}px`,
+              ['--rc-start-scale' as string]: rc.startScale.toFixed(3),
               ['--rc-dur' as string]: `${rc.durationMs}ms`,
             }}
           >
-            {rc.toMe ? <MiniCard card={card} /> : <CardBack side={rc.side} />}
+            <div className="recall-fly-inner">
+              {rc.toMe ? <MiniCard card={card} /> : <CardBack side={rc.side} />}
+            </div>
           </div>
         );
       })}

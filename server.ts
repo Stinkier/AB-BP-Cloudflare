@@ -23,6 +23,13 @@ import {
   recordTracedAct,
   recordTracedTick,
 } from './src/replay/replayRecorder';
+import {
+  REPLAY_MAX_BODY_BYTES,
+  computeReplayId,
+  isShortReplayId,
+  sanitizeReplayGameVersion,
+  validateReplayStoragePayload,
+} from './src/replay/replaySerialization';
 import type { ReplayData, ReplayRecorderState } from './src/replay/replayTypes';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -916,6 +923,76 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  const localReplayStore = new Map<
+    string,
+    { id: string; createdAt: string; gameVersion: string; payload: string }
+  >();
+  const MAX_LOCAL_REPLAYS = 200;
+
+  app.post('/api/replays', express.json({ limit: REPLAY_MAX_BODY_BYTES }), async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null;
+    if (!body) {
+      res.status(400).json({ ok: false, error: 'Invalid JSON body.' });
+      return;
+    }
+    const checked = validateReplayStoragePayload(body.payload);
+    if (!checked.ok) {
+      res.status(400).json({ ok: false, error: checked.error });
+      return;
+    }
+    const gameVersion = sanitizeReplayGameVersion(body.gameVersion);
+    const id = await computeReplayId(checked.payload);
+    const existing = localReplayStore.get(id);
+    if (existing) {
+      res.json({ ok: true, id, gameVersion: existing.gameVersion, deduplicated: true });
+      return;
+    }
+    if (localReplayStore.size >= MAX_LOCAL_REPLAYS) {
+      const oldestKey = localReplayStore.keys().next().value;
+      if (oldestKey) localReplayStore.delete(oldestKey);
+    }
+    localReplayStore.set(id, {
+      id,
+      createdAt: new Date().toISOString(),
+      gameVersion,
+      payload: checked.payload,
+    });
+    res.json({ ok: true, id, gameVersion, deduplicated: false });
+  });
+
+  app.get('/api/replays/:id', (req, res) => {
+    const id = String(req.params.id || '').trim().toLowerCase();
+    if (!isShortReplayId(id)) {
+      res.status(400).json({ ok: false, error: 'Invalid replay ID.' });
+      return;
+    }
+    const row = localReplayStore.get(id);
+    if (!row) {
+      res.status(404).json({ ok: false, error: 'Replay not found.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.json({
+      ok: true,
+      id: row.id,
+      createdAt: row.createdAt,
+      gameVersion: row.gameVersion,
+      payload: row.payload,
+    });
+  });
+
+  app.use((err: { type?: string; status?: number }, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.path === '/api/replays' && (err?.type === 'entity.too.large' || err?.status === 413)) {
+      res.status(413).json({ ok: false, error: 'Replay payload is too large.' });
+      return;
+    }
+    if (req.path === '/api/replays' && (err?.type === 'entity.parse.failed' || err?.status === 400)) {
+      res.status(400).json({ ok: false, error: 'Invalid JSON body.' });
+      return;
+    }
+    next(err);
   });
 
   server.on('upgrade', (request, socket, head) => {

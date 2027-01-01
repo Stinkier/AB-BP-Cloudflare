@@ -21,5 +21,12 @@
       "tag": "v1",
       "new_sqlite_classes": ["Lobby", "Game"]
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "REPLAYS_DB",
+      "database_name": "abbp-replays",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
   ]
 }

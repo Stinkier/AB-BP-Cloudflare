@@ -2,11 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatReplayText } from '../replay/replayRecorder';
 import { renderReplayToPngBlob } from '../replay/replayPngExporter';
 import {
-  buildReplayShareUrl,
   buildReplayTextFileContent,
+  buildShortReplayShareUrl,
   encodeReplayPayload,
+  extractReplayPayloadFromInput,
+  fetchReplayFromServer,
   formatReplayFilename,
+  getReplayGameVersion,
+  isShortReplayId,
   parseReplayFromInput,
+  saveReplayToServer,
 } from '../replay/replaySerialization';
 import type { ReplayData } from '../replay/replayTypes';
 import { playUiError, playUiPopupEnter, playUiPopupLeave, playUiTabSelect } from '../utils/audio';
@@ -68,6 +73,7 @@ export function SaveReplayModal({
   const previewText = useMemo(() => formatReplayText(replay), [replay]);
   const [exportingPng, setExportingPng] = useState(false);
   const [exportingTxt, setExportingTxt] = useState(false);
+  const [savingLink, setSavingLink] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [statusNotice, setStatusNotice] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
@@ -186,19 +192,27 @@ export function SaveReplayModal({
   };
 
   const handleCopyLink = async () => {
+    if (savingLink) return;
     playUiTabSelect();
+    setSavingLink(true);
+    setStatusNotice(null);
     try {
       const payload = await encodeReplayPayload(replay);
-      const { url, tooLong } = buildReplayShareUrl(window.location.origin, window.location.pathname, payload);
-      if (tooLong) {
+      const saved = await saveReplayToServer(payload, getReplayGameVersion(replay));
+      if (!saved.ok) {
         playUiError();
         setCopiedText(false);
         setCopiedLink(false);
-        const msg = 'Replay is too long for a link — please use "Save as text file" instead.';
+        const msg =
+          saved.status === 413
+            ? 'Replay is too large for a link — please use "Save as text file" instead.'
+            : 'Could not create a shareable link right now — please use "Save as text file" instead.';
         setStatusNotice({ kind: 'warn', text: msg });
         onShowToast?.(msg);
         return;
       }
+
+      const url = buildShortReplayShareUrl(window.location.origin, window.location.pathname, saved.id);
       const ok = await copyClipboardText(url);
       if (!ok) {
         playUiError();
@@ -214,6 +228,8 @@ export function SaveReplayModal({
       playUiError();
       setStatusNotice({ kind: 'warn', text: 'Could not build replay link.' });
       onShowToast?.('Could not build replay link.');
+    } finally {
+      setSavingLink(false);
     }
   };
 
@@ -295,9 +311,10 @@ export function SaveReplayModal({
             type="button"
             className="match-menu-btn is-secondary"
             data-testid="btn-copy-replay-link"
+            disabled={savingLink}
             onClick={() => void handleCopyLink()}
           >
-            {copiedLink ? 'Copied!' : 'Copy link'}
+            {savingLink ? 'Creating link…' : copiedLink ? 'Copied!' : 'Copy link'}
           </button>
 
           <button
@@ -354,7 +371,15 @@ export function LoadReplayModal({
 
     let cancelled = false;
     setParsing(true);
-    void parseReplayFromInput(trimmed).then((res) => {
+    const extracted = extractReplayPayloadFromInput(trimmed);
+    const loader =
+      extracted && isShortReplayId(extracted)
+        ? fetchReplayFromServer(extracted).then((res) =>
+            res.ok ? { ok: true as const, replay: res.replay } : { ok: false as const, error: res.error }
+          )
+        : parseReplayFromInput(trimmed);
+
+    void loader.then((res) => {
       if (cancelled) return;
       setParsing(false);
       if (res.ok) {

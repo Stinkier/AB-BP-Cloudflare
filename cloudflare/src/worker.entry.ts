@@ -21,6 +21,13 @@ import {
   recordTracedAct,
   recordTracedTick,
 } from '../../src/replay/replayRecorder';
+import {
+  REPLAY_MAX_BODY_BYTES,
+  computeReplayId,
+  isShortReplayId,
+  sanitizeReplayGameVersion,
+  validateReplayStoragePayload,
+} from '../../src/replay/replaySerialization';
 import type { ReplayData, ReplayRecorderState } from '../../src/replay/replayTypes';
 
 type RoomMode = 'standard' | 'singleton' | 'draft';
@@ -75,6 +82,23 @@ function enablePingAutoResponse(ctx: DurableObjectState) {
   }
 }
 
+interface D1PreparedStatementLike {
+  bind(...values: unknown[]): D1PreparedStatementLike;
+  run(): Promise<{ meta?: { changes?: number } }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+}
+
+interface D1DatabaseLike {
+  prepare(query: string): D1PreparedStatementLike;
+}
+
+interface StoredReplayRow {
+  id: string;
+  created_at: string;
+  game_version: string;
+  replay_data: string;
+}
+
 interface WorkerEnv {
   LOBBY: {
     idFromName(name: string): unknown;
@@ -87,6 +111,7 @@ interface WorkerEnv {
   ASSETS: {
     fetch(request: Request): Promise<Response>;
   };
+  REPLAYS_DB?: D1DatabaseLike;
   TIMER_SCALE?: string;
 }
 
@@ -100,6 +125,45 @@ function isDailyLimitError(err: unknown): boolean {
 
 function dailyLimitResponse(): Response {
   return Response.json({ ok: false, error: 'DAILY_LIMIT', msg: DAILY_LIMIT_MSG }, { status: 429 });
+}
+
+async function readBoundedRequestText(request: Request, maxBytes: number): Promise<string | null> {
+  const rawLen = request.headers.get('content-length');
+  if (rawLen !== null) {
+    const parsedLen = Number(rawLen);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      return null;
+    }
+  }
+  if (!request.body) {
+    return '';
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 export default {
@@ -149,6 +213,98 @@ export default {
     if (url.pathname === '/api/health') {
       if (Date.now() < doLimitHitUntil) return dailyLimitResponse();
       return Response.json({ ok: true });
+    }
+    if (url.pathname === '/api/replays' && request.method === 'POST') {
+      if (Date.now() < doLimitHitUntil) return dailyLimitResponse();
+      if (!env.REPLAYS_DB) {
+        return Response.json(
+          { ok: false, error: 'Replay database is not configured yet.' },
+          { status: 503 }
+        );
+      }
+      const rawBody = await readBoundedRequestText(request, REPLAY_MAX_BODY_BYTES);
+      if (rawBody === null) {
+        return Response.json({ ok: false, error: 'Replay payload is too large.' }, { status: 413 });
+      }
+      let parsed: Record<string, unknown>;
+      try {
+        const obj = JSON.parse(rawBody);
+        if (!obj || typeof obj !== 'object') throw new Error('bad body');
+        parsed = obj as Record<string, unknown>;
+      } catch {
+        return Response.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+      }
+      const checked = validateReplayStoragePayload(parsed.payload);
+      if (!checked.ok) {
+        return Response.json({ ok: false, error: checked.error }, { status: 400 });
+      }
+      const gameVersion = sanitizeReplayGameVersion(parsed.gameVersion);
+      const id = await computeReplayId(checked.payload);
+      const createdAt = new Date().toISOString();
+      try {
+        const result = await env.REPLAYS_DB.prepare(
+          'INSERT OR IGNORE INTO replays (id, created_at, game_version, replay_data) VALUES (?, ?, ?, ?)'
+        )
+          .bind(id, createdAt, gameVersion, checked.payload)
+          .run();
+        const deduplicated = result.meta?.changes === 0;
+        return Response.json({ ok: true, id, gameVersion, deduplicated }, { status: 200 });
+      } catch (err) {
+        if (isDailyLimitError(err)) {
+          doLimitHitUntil = Date.now() + 60_000;
+          return dailyLimitResponse();
+        }
+        return Response.json({ ok: false, error: 'Failed to store replay.' }, { status: 500 });
+      }
+    }
+    const replayMatch = url.pathname.match(/^\/api\/replays\/([^/]+)$/);
+    if (replayMatch && request.method === 'GET') {
+      if (Date.now() < doLimitHitUntil) return dailyLimitResponse();
+      if (!env.REPLAYS_DB) {
+        return Response.json(
+          { ok: false, error: 'Replay database is not configured yet.' },
+          { status: 503 }
+        );
+      }
+      let id = '';
+      try {
+        id = decodeURIComponent(replayMatch[1]).trim().toLowerCase();
+      } catch {
+        return Response.json({ ok: false, error: 'Invalid replay ID.' }, { status: 400 });
+      }
+      if (!isShortReplayId(id)) {
+        return Response.json({ ok: false, error: 'Invalid replay ID.' }, { status: 400 });
+      }
+      try {
+        const row = await env.REPLAYS_DB.prepare(
+          'SELECT id, created_at, game_version, replay_data FROM replays WHERE id = ?'
+        )
+          .bind(id)
+          .first<StoredReplayRow>();
+        if (!row) {
+          return Response.json({ ok: false, error: 'Replay not found.' }, { status: 404 });
+        }
+        return Response.json(
+          {
+            ok: true,
+            id: row.id,
+            createdAt: row.created_at,
+            gameVersion: row.game_version,
+            payload: row.replay_data,
+          },
+          {
+            headers: {
+              'Cache-Control': 'public, max-age=31536000, immutable',
+            },
+          }
+        );
+      } catch (err) {
+        if (isDailyLimitError(err)) {
+          doLimitHitUntil = Date.now() + 60_000;
+          return dailyLimitResponse();
+        }
+        return Response.json({ ok: false, error: 'Failed to load replay.' }, { status: 500 });
+      }
     }
 
     let assetRes = await env.ASSETS.fetch(request);

@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, type Side } from './cards';
-import { getActiveCard } from '../data/v4PreviewOverrides';
+import { getActiveCard, getActivePublicCards } from '../data/v4PreviewOverrides';
 import { DECKS } from './decks';
 import { act, newGame, putSigil, takeEvents, view, type GameState, type UnitInstance } from './engine';
 import { chooseBotAction } from './bot';
+import { tokenizeCardDesc } from '../utils/cardText';
+import { getCardGlossaryItems } from '../utils/cardGlossary';
 
 function ok(r: { ok: boolean; error?: string }) {
   assert.equal(r.ok, true, r.error || 'expected ok');
@@ -994,4 +996,66 @@ test('V4 Pre-release batch: Chain Lightning, Bomb patch, Professor pig, Chronicl
   assert.equal(chr3.hp, 4);
   assert.equal(chr3.text, 'Play: draw a card.');
 });
+
+test('V4 Siphon retrofits: Leech and Black storm', () => {
+  const leech4 = getActiveCard('leech', true)!;
+  assert.equal(leech4.text, 'Siphon 3 Hp from any target.');
+  assert.equal(leech4.play?.t, 'siphon');
+  assert.deepEqual(tokenizeCardDesc(leech4.text!), [
+    { kind: 'action', value: 'Siphon' },
+    { kind: 'text', value: ' ' },
+    { kind: 'hp', value: '3' },
+    { kind: 'text', value: ' from any target.' },
+  ]);
+  const pub4 = getActivePublicCards(true);
+  assert.ok(getCardGlossaryItems(pub4.leech).some((g) => g.id === 'kw:siphon' && g.kind === 'action'));
+
+  const bs4 = getActiveCard('black_storm', true)!;
+  assert.equal(bs4.text, 'Siphon 4 Hp from target bird.');
+  assert.equal(bs4.play?.t, 'siphon');
+  assert.equal(bs4.needs, 'enemyUnit');
+  assert.deepEqual(tokenizeCardDesc(bs4.text!), [
+    { kind: 'action', value: 'Siphon' },
+    { kind: 'text', value: ' ' },
+    { kind: 'hp', value: '4' },
+    { kind: 'text', value: ' from target bird.' },
+  ]);
+  assert.ok(getCardGlossaryItems(pub4.black_storm).some((g) => g.id === 'kw:siphon' && g.kind === 'action'));
+
+  // Live V3 cards remain unchanged
+  assert.equal(getActiveCard('leech', false)!.text, 'Deal -3 Hp to any target. Give the Castle +3 Hp.');
+  assert.equal(getActiveCard('black_storm', false)!.text, 'Deal -4 Hp to target bird. Give the Castle +4 Hp.');
+
+  // Leech V4 respects Bubble (0 dealt -> 0 heal) and caps at starting Hp (20)
+  const SL = mk(true, 10, 'P');
+  SL.players.P.hp = 15;
+  const bubBird = put(SL, 'B', 1, 'chuck');
+  bubBird.hp = 5;
+  bubBird.bubble = true;
+  const leechUid1 = give(SL, 'P', 'leech');
+  ok(act(SL, 'P', { type: 'play', uid: leechUid1, target: 'u:B:1' }, 400));
+  assert.equal(SL.players.P.hp, 15, 'Siphon into Bubble deals 0 and heals 0');
+  assert.equal(bubBird.hp, 5, 'Bubble absorbed Leech damage');
+
+  // Leech V4 hitting Nest directly heals Castle by 3 (capped at 20)
+  SL.turn = 'P';
+  SL.players.P.hp = 19;
+  const nestBefore = SL.players.B.hp;
+  const leechUid2 = give(SL, 'P', 'leech');
+  ok(act(SL, 'P', { type: 'play', uid: leechUid2, target: 'b:B' }, 410));
+  assert.equal(SL.players.B.hp, nestBefore - 3);
+  assert.equal(SL.players.P.hp, 20, 'Leech Siphon heals capped at starting Hp (20)');
+
+  // Black storm V4 respects Shielded (4 - 1 = 3 dealt -> +3 heal)
+  const SBS = mk(true, 10, 'P');
+  SBS.players.P.hp = 10;
+  const shBird = put(SBS, 'B', 1, 'red');
+  shBird.hp = 6;
+  shBird.grantedTraits = ['shielded'];
+  const bsUid = give(SBS, 'P', 'black_storm');
+  ok(act(SBS, 'P', { type: 'play', uid: bsUid, target: 'u:B:1' }, 420));
+  assert.equal(shBird.hp, 3, 'Shielded reduced Black storm damage from 4 to 3');
+  assert.equal(SBS.players.P.hp, 13, 'Black storm Siphon heals Castle by actual post-mitigation damage (3)');
+});
+
 

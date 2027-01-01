@@ -579,6 +579,23 @@ export const V4_PREVIEW_OVERRIDES: Record<string, V4CardOverride> = {
     text: 'Play: take control of target bird this round and put it in front of another target bird. (Put it on your side as a pig.)',
     diffSummary: 'Steal → Take control reminder text',
   },
+  leech: {
+    changeType: 'text',
+    text: 'Siphon 3 Hp from any target.',
+    abilityOverrides: {
+      play: { t: 'siphon', scope: 'any', amount: 3 },
+    },
+    diffSummary: 'Keyword retrofit → Siphon 3 Hp',
+  },
+  black_storm: {
+    changeType: 'text',
+    text: 'Siphon 4 Hp from target bird.',
+    abilityOverrides: {
+      needs: 'enemyUnit',
+      play: { t: 'siphon', scope: 'enemyUnit', amount: 4 },
+    },
+    diffSummary: 'Keyword retrofit → Siphon 4 Hp',
+  },
 
   // ── Pig Buffs ──────────────────────────────────────────────────────────────
   battle_droid: {

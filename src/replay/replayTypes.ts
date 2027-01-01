@@ -1,5 +1,7 @@
-import type { SigilType, TraitKind } from '../game/cards';
+import type { PublicCard, SigilType, TraitKind } from '../game/cards';
 import type { GameState } from '../game/engine';
+
+export const REPLAY_FORMAT_VERSION = 2 as const;
 
 export type ReplaySide = 'pigs' | 'birds';
 
@@ -109,7 +111,7 @@ export interface ReplayStep {
 export type ReplayWinCause = 'base_hp' | 'concede' | 'inactivity' | 'deck_out' | 'round_limit' | 'quest';
 
 export interface ReplayData {
-  readonly version: 1;
+  readonly version: typeof REPLAY_FORMAT_VERSION;
   readonly gameId: string;
   readonly mode: ReplayMode;
   readonly date: string;
@@ -121,6 +123,8 @@ export interface ReplayData {
   readonly winCause?: ReplayWinCause;
   readonly totalRounds: number;
   readonly isV4Preview?: boolean;
+  /** Frozen card definitions captured at match time so old replays remain accurate after balance/stat changes. */
+  readonly cardDefs?: Readonly<Record<string, PublicCard>>;
   readonly steps: readonly ReplayStep[];
 }
 
@@ -132,7 +136,7 @@ export interface ReplayRecorderMeta {
 }
 
 export interface ReplayRecorderState {
-  version: 1;
+  version: typeof REPLAY_FORMAT_VERSION;
   gameId: string;
   mode: ReplayMode;
   date: string;

@@ -80,6 +80,7 @@ const ALL_TRAITS: { kind: Exclude<TraitKind, 'ward'>; label: string }[] = [
 ];
 
 const ART_BG_SWATCHES = [
+  { label: 'None (Transparent)', hex: 'transparent' },
   { label: 'White', hex: '#ffffff' },
   { label: 'Warm Cream', hex: '#fff9ed' },
   { label: 'Sky Mist', hex: '#e8f6ff' },
@@ -1317,20 +1318,40 @@ export function CardDesignerPage({ visible, onClose, onNotify }: CardDesignerPag
             <div className="cd-bg-row">
               <span className="cd-sub-label">Art Backdrop</span>
               <div className="cd-swatch-row">
-                {ART_BG_SWATCHES.map((sw) => (
-                  <button
-                    key={sw.hex}
-                    type="button"
-                    className={`cd-swatch-btn ${draft.artCrop.bg === sw.hex ? 'is-on' : ''}`}
-                    style={{ backgroundColor: sw.hex }}
-                    title={sw.label}
-                    aria-label={`Set artwork backdrop to ${sw.label}`}
-                    onClick={() => {
-                      playUiTabSelect();
-                      updateCrop({ bg: sw.hex });
-                    }}
-                  />
-                ))}
+                {ART_BG_SWATCHES.map((sw) => {
+                  const isNone = sw.hex === 'transparent';
+                  return (
+                    <button
+                      key={sw.hex}
+                      type="button"
+                      className={`cd-swatch-btn ${isNone ? 'is-none' : ''} ${draft.artCrop.bg === sw.hex ? 'is-on' : ''}`.trim()}
+                      style={isNone ? undefined : { backgroundColor: sw.hex }}
+                      title={sw.label}
+                      aria-label={`Set artwork backdrop to ${sw.label}`}
+                      aria-pressed={draft.artCrop.bg === sw.hex}
+                      onClick={() => {
+                        playUiTabSelect();
+                        updateCrop({ bg: sw.hex });
+                      }}
+                    >
+                      {isNone && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          aria-hidden="true"
+                        >
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                        </svg>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

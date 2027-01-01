@@ -16,7 +16,8 @@ export type ReloadedVariant =
   | 'tut-lvl-3'
   | 'tut-lvl-4'
   | 'start-bot'
-  | 'find-match';
+  | 'find-match'
+  | 'create-room';
 
 interface PanelGeometry {
   outerPolygon: string;
@@ -174,6 +175,15 @@ const PANEL_GEOMETRY: Record<ReloadedVariant, PanelGeometry> = {
     innerQuad:
       'polygon(4px 6.5px, calc(100% - 4px) 6.5px, calc(100% - 3.5px) calc(100% - 6px), 4px calc(100% - 6.5px))',
     textInsetStyle: { padding: '6px 12px 6px 12px' },
+  },
+
+  // 17. Create Room CTA: 3.5px white frame, upper-right crest + lower-right flange
+  'create-room': {
+    outerPolygon:
+      'polygon(0px 3px, 54% 3px, 55.5% 0px, calc(100% - 1px) 0px, 100% 34%, calc(100% - 3px) 39%, calc(100% - 3px) 100%, 60% 100%, 58.5% calc(100% - 3px), 0.5px calc(100% - 3px))',
+    innerQuad:
+      'polygon(3.5px 6px, calc(100% - 6px) 5.5px, calc(100% - 6.5px) calc(100% - 6px), 4px calc(100% - 6px))',
+    textInsetStyle: { padding: '5px 12px 6px 10px' },
   },
 };
 
@@ -789,6 +799,46 @@ function PanelArtwork({ variant }: { variant: ReloadedVariant }) {
           <path d="M0 54 Q96 36 212 56 T420 42 L420 72 L0 72 Z" fill="#15803d" opacity="0.42" />
           <path d="M46 18 L48.5 24 L54.5 26.5 L48.5 29 L46 35 L43.5 29 L37.5 26.5 L43.5 24 Z" fill="#fff7b8" opacity="0.9" />
           <path d="M372 14 L374 19 L379 21 L374 23 L372 28 L370 23 L365 21 L370 19 Z" fill="#fff7b8" opacity="0.86" />
+        </svg>
+      );
+
+    case 'create-room':
+      // Rich royal indigo-violet private clubhouse banner with warm amber crest rays & key motif
+      return (
+        <svg viewBox="0 0 280 62" preserveAspectRatio="xMidYMid slice" className="reloaded-art-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="croom-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#4338ca" />
+              <stop offset="50%" stopColor="#7c3aed" />
+              <stop offset="100%" stopColor="#a21caf" />
+            </linearGradient>
+            <radialGradient id="croom-glow" cx="50%" cy="35%" r="58%">
+              <stop offset="0%" stopColor="#f5d0fe" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#312e81" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="280" height="62" fill="url(#croom-bg)" />
+          {/* Soft diagonal comic rays */}
+          <g fill="#ffffff" opacity="0.13">
+            <polygon points="0,0 56,0 16,62 0,62" />
+            <polygon points="78,0 108,0 68,62 38,62" />
+            <polygon points="208,0 248,0 212,62 174,62" />
+            <polygon points="258,0 280,0 280,62 232,62" />
+          </g>
+          <rect width="280" height="62" fill="url(#croom-glow)" />
+          {/* Stylized private room hills/drape */}
+          <path d="M0 46 Q70 34 140 48 T280 40 L280 62 L0 62 Z" fill="#312e81" opacity="0.34" />
+          {/* Subtle golden key silhouette tucked left */}
+          <g transform="translate(14,17) rotate(-22)" fill="#fde68a" opacity="0.38">
+            <circle cx="8" cy="10" r="6" fill="none" stroke="#fde68a" strokeWidth="3.2" />
+            <rect x="13" y="8.5" width="16" height="3.2" rx="1.4" />
+            <rect x="22" y="11" width="2.8" height="4.5" rx="0.8" />
+            <rect x="26.5" y="11" width="2.6" height="3.5" rx="0.8" />
+          </g>
+          {/* Crisp diamond sparkles */}
+          <path d="M244 13 L246.2 18 L251.2 20.2 L246.2 22.4 L244 27.4 L241.8 22.4 L236.8 20.2 L241.8 18 Z" fill="#fef08a" opacity="0.88" />
+          <path d="M262 36 L263.4 39.2 L266.6 40.6 L263.4 42 L262 45.2 L260.6 42 L257.4 40.6 L260.6 39.2 Z" fill="#e0f2fe" opacity="0.82" />
+          <circle cx="48" cy="48" r="1.8" fill="#fdf4ff" opacity="0.72" />
         </svg>
       );
   }

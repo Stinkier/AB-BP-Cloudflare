@@ -175,6 +175,29 @@ export function DraftView({
     });
   };
 
+  const handlePickRandomCuts = () => {
+    if (requiredCuts <= 0 || sortedDeck.length === 0) return;
+    const draw = () => {
+      const pool = [...sortedDeck];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      return pool.slice(0, requiredCuts);
+    };
+    setSelectedCuts((prev) => {
+      const prevSet = new Set(prev);
+      let next = draw();
+      if (sortedDeck.length > requiredCuts && prev.length === requiredCuts) {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (next.some((k) => !prevSet.has(k))) break;
+          next = draw();
+        }
+      }
+      return next;
+    });
+  };
+
   const startCutLongPress = (idx: number) => {
     clearCutErrTimer();
     lpDownAtRef.current = Date.now();
@@ -585,6 +608,18 @@ export function DraftView({
                 {selectedCuts.length === requiredCuts
                   ? `Cut ${requiredCuts} & Ready`
                   : `Select ${requiredCuts - selectedCuts.length} more to cut`}
+              </button>
+              <button
+                type="button"
+                className="draft-action-btn"
+                data-testid="draft-pick-for-me-btn"
+                disabled={requiredCuts <= 0}
+                onClick={() => {
+                  playUiTabSelect();
+                  handlePickRandomCuts();
+                }}
+              >
+                Pick for me
               </button>
             </div>
           </div>

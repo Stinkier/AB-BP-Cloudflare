@@ -143,6 +143,16 @@ test('tokenizeCardDesc color-codes Play purple, triggers deep teal, actions burn
   assert.deepEqual(tokenizeCardDesc('triggers before combat begins, after both players pass.'), [
     { kind: 'text', value: 'triggers before combat begins, after both players pass.' },
   ]);
+
+  // "Play and Before combat:" tokenizes Play as purple ('play') and Before combat: as teal ('trigger')
+  assert.deepEqual(tokenizeCardDesc('Play and Before combat: fill your board with 1|1 pigs.'), [
+    { kind: 'play', value: 'Play' },
+    { kind: 'text', value: ' and ' },
+    { kind: 'trigger', value: 'Before combat:' },
+    { kind: 'text', value: ' fill your board with ' },
+    { kind: 'statPair', atk: '1', hp: '1' },
+    { kind: 'text', value: ' pigs.' },
+  ]);
 });
 
 test('groupCardDescNodes attaches trailing punctuation to preceding inline tokens so periods never orphan', () => {
