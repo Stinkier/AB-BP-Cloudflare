@@ -15,11 +15,16 @@ const LS_IOS_DISMISSED_KEY = 'abbp_ios_tilt_shine_dismissed';
 const LS_IOS_PERM_KEY = 'abbp_ios_tilt_shine_perm';
 
 const MAX_LIGHT_DISTANCE_PX = 320;
-const BASELINE_DRIFT_RATE = 0.015;
-const TILT_LERP_RATE = 0.16;
-const FULL_TILT_DEG = 21; // crisp response across ±18°–24° tilts
+const BASELINE_DRIFT_RATE = 0.004;
+const TILT_LERP_RATE = 0.2;
+const FULL_TILT_DEG = 15; // crisp full-border sweep across comfortable ±12°–16° wrist tilts
 const POINTER_LEAVE_FADE_RATE = 0.18;
 const POINTER_CLAMP_PAD_PX = 28;
+const GYRO_EDGE_OVERSHOOT = 0.1;
+
+function angleDelta(raw: number, base: number): number {
+  return ((raw - base + 540) % 360) - 180;
+}
 
 interface DeviceOrientationEventWithPermission extends DeviceOrientationEvent {
   requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -109,8 +114,11 @@ class BorderShineController {
   private rawBeta = 0;
   private rawGamma = 0;
   private hasGyroSample = false;
+  private gyroSource: 'none' | 'relative' | 'absolute' = 'none';
+  private gyroListenersAttached = false;
   private smoothX = 0; // normalized -1..1
   private smoothY = 0; // normalized -1..1
+  private touchFallbackActive = false;
 
   private initEnv(): void {
     if (this.initialized || typeof window === 'undefined') return;
@@ -216,13 +224,22 @@ class BorderShineController {
       document.removeEventListener('pointerleave', this.onPointerLeave);
       window.removeEventListener('blur', this.onPointerLeave);
     } else if (this.activeMode === 'gyro') {
-      window.removeEventListener('deviceorientation', this.onDeviceOrientation);
+      if (this.gyroListenersAttached) {
+        window.removeEventListener('deviceorientation', this.onDeviceOrientation);
+        window.removeEventListener('deviceorientationabsolute' as keyof WindowEventMap, this.onDeviceOrientationAbsolute as EventListener);
+        this.gyroListenersAttached = false;
+      }
+      window.removeEventListener('pointermove', this.onTouchFallbackMove);
+      window.removeEventListener('pointerup', this.onTouchFallbackEnd);
+      window.removeEventListener('pointercancel', this.onTouchFallbackEnd);
     }
     this.activeMode = 'none';
     this.pointerInside = false;
     this.pointerFadingOut = false;
     this.hasBaseline = false;
     this.hasGyroSample = false;
+    this.gyroSource = 'none';
+    this.touchFallbackActive = false;
     this.smoothX = 0;
     this.smoothY = 0;
     this.cancelFrame();
@@ -241,17 +258,22 @@ class BorderShineController {
 
     const wantGyro = this.isCoarsePointer();
     if (wantGyro) {
-      if (!getDeviceOrientationCtor() || this.tiltPermission !== 'granted') {
-        this.detachListeners();
-        this.resetAllVisible();
-        return;
-      }
       if (this.activeMode !== 'gyro') {
         this.detachListeners();
         this.activeMode = 'gyro';
         this.hasBaseline = false;
         this.hasGyroSample = false;
+        this.gyroSource = 'none';
+        // Passive touch-drag fallback whenever motion sensors haven't delivered a sample yet
+        // (e.g. sandboxed preview iframe or Chrome "Motion sensors" blocked).
+        window.addEventListener('pointermove', this.onTouchFallbackMove, { passive: true });
+        window.addEventListener('pointerup', this.onTouchFallbackEnd, { passive: true });
+        window.addEventListener('pointercancel', this.onTouchFallbackEnd, { passive: true });
+      }
+      if (!this.gyroListenersAttached && getDeviceOrientationCtor() && this.tiltPermission === 'granted') {
+        this.gyroListenersAttached = true;
         window.addEventListener('deviceorientation', this.onDeviceOrientation, { passive: true });
+        window.addEventListener('deviceorientationabsolute' as keyof WindowEventMap, this.onDeviceOrientationAbsolute as EventListener, { passive: true });
       }
     } else {
       if (this.activeMode !== 'pointer') {
@@ -311,9 +333,31 @@ class BorderShineController {
     return { nx: gamma, ny: beta };
   }
 
-  private onDeviceOrientation = (e: DeviceOrientationEvent): void => {
+  private onTouchFallbackMove = (e: PointerEvent): void => {
+    if (this.hasGyroSample) return;
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    this.pointerX = e.clientX;
+    this.pointerY = e.clientY;
+    this.touchFallbackActive = true;
+    this.pointerInside = true;
+    this.pointerFadingOut = false;
+    this.scheduleFrame();
+  };
+
+  private onTouchFallbackEnd = (): void => {
+    if (!this.touchFallbackActive) return;
+    this.touchFallbackActive = false;
+    this.pointerInside = false;
+    this.pointerFadingOut = true;
+    this.scheduleFrame();
+  };
+
+  private ingestGyroEvent(e: DeviceOrientationEvent, source: 'relative' | 'absolute'): void {
     if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
     if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+    // Prefer relative `deviceorientation` once it proves it produces real samples.
+    if (source === 'absolute' && this.gyroSource === 'relative') return;
+    this.gyroSource = source;
     this.rawBeta = e.beta;
     this.rawGamma = e.gamma;
     if (!this.hasBaseline) {
@@ -321,8 +365,20 @@ class BorderShineController {
       this.baseGamma = e.gamma;
       this.hasBaseline = true;
     }
-    this.hasGyroSample = true;
+    if (!this.hasGyroSample) {
+      this.hasGyroSample = true;
+      this.touchFallbackActive = false;
+      this.pointerFadingOut = false;
+    }
     this.scheduleFrame();
+  }
+
+  private onDeviceOrientation = (e: DeviceOrientationEvent): void => {
+    this.ingestGyroEvent(e, 'relative');
+  };
+
+  private onDeviceOrientationAbsolute = (e: DeviceOrientationEvent): void => {
+    this.ingestGyroEvent(e, 'absolute');
   };
 
   private scheduleFrame(): void {
@@ -340,7 +396,11 @@ class BorderShineController {
     if (this.activeMode === 'pointer') {
       this.tickPointer();
     } else if (this.activeMode === 'gyro') {
-      this.tickGyro();
+      if (this.hasGyroSample) {
+        this.tickGyro();
+      } else {
+        this.tickPointer();
+      }
     }
   };
 
@@ -410,12 +470,15 @@ class BorderShineController {
   private tickGyro(): void {
     if (!this.hasGyroSample || !this.hasBaseline) return;
 
-    // Gentle auto-zero baseline drift toward the player's resting posture
-    this.baseBeta += (this.rawBeta - this.baseBeta) * BASELINE_DRIFT_RATE;
-    this.baseGamma += (this.rawGamma - this.baseGamma) * BASELINE_DRIFT_RATE;
+    const rawDeltaBeta = angleDelta(this.rawBeta, this.baseBeta);
+    const rawDeltaGamma = angleDelta(this.rawGamma, this.baseGamma);
 
-    const deltaBeta = this.rawBeta - this.baseBeta;
-    const deltaGamma = this.rawGamma - this.baseGamma;
+    // Gentle auto-zero baseline drift toward the player's resting posture
+    this.baseBeta += rawDeltaBeta * BASELINE_DRIFT_RATE;
+    this.baseGamma += rawDeltaGamma * BASELINE_DRIFT_RATE;
+
+    const deltaBeta = angleDelta(this.rawBeta, this.baseBeta);
+    const deltaGamma = angleDelta(this.rawGamma, this.baseGamma);
     const { nx, ny } = this.normalizeGyroAxes(deltaBeta, deltaGamma);
 
     const targetX = Math.max(-1, Math.min(1, nx / FULL_TILT_DEG));
@@ -428,8 +491,10 @@ class BorderShineController {
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
 
-      const xPx = ((this.smoothX + 1) * 0.5) * rect.width;
-      const yPx = ((this.smoothY + 1) * 0.5) * rect.height;
+      const u = (this.smoothX + 1) * 0.5;
+      const v = (this.smoothY + 1) * 0.5;
+      const xPx = (-GYRO_EDGE_OVERSHOOT + u * (1 + GYRO_EDGE_OVERSHOOT * 2)) * rect.width;
+      const yPx = (-GYRO_EDGE_OVERSHOOT + v * (1 + GYRO_EDGE_OVERSHOOT * 2)) * rect.height;
 
       el.style.setProperty('--shine-x', `${xPx.toFixed(1)}px`);
       el.style.setProperty('--shine-y', `${yPx.toFixed(1)}px`);
@@ -440,8 +505,8 @@ class BorderShineController {
     const remainingDelta =
       Math.abs(targetX - this.smoothX) +
       Math.abs(targetY - this.smoothY) +
-      Math.abs(this.rawBeta - this.baseBeta) * 0.01 +
-      Math.abs(this.rawGamma - this.baseGamma) * 0.01;
+      Math.abs(deltaBeta) * 0.01 +
+      Math.abs(deltaGamma) * 0.01;
 
     if (remainingDelta > 0.004) {
       this.scheduleFrame();

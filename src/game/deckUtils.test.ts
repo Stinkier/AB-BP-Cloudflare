@@ -157,14 +157,25 @@ test('paginateDecks places "New deck" in the first empty slot across 3x2 pages',
 test('deck sharing round-trips via compact Code, Plain Text, and JSON', () => {
   const sample = { name: 'Storm Birds', side: 'B' as const, list: DECKS.B.list };
 
-  // Compact share code
+  // Compact binary share code (ABBP2-)
   const code = encodeDeckCode(sample, CARDS);
-  assert.ok(code.startsWith('ABBP1-B-'));
+  assert.ok(code.startsWith('ABBP2-'));
+  assert.ok(code.length < 80, `Expected compact code (<80 chars), got ${code.length}: ${code}`);
   const fromCode = decodeDeckCode(code, CARDS);
   assert.equal(fromCode.ok, true);
   assert.equal(fromCode.deck?.name, 'Storm Birds');
   assert.equal(fromCode.deck?.side, 'B');
   assert.equal(validateDeckList('B', fromCode.deck!.list, CARDS).total, 40);
+
+  // Unnamed machine-transport code is even shorter
+  const unnamedCode = encodeDeckCode(sample, CARDS, { includeName: false });
+  assert.ok(unnamedCode.length < code.length);
+  const fromUnnamed = decodeDeckCode(unnamedCode, CARDS);
+  assert.equal(fromUnnamed.ok, true);
+  assert.equal(validateDeckList('B', fromUnnamed.deck!.list, CARDS).total, 40);
+
+  // Truncated / corrupted code is rejected by checksum
+  assert.equal(decodeDeckCode(code.slice(0, -2), CARDS).ok, false);
 
   // Plain text
   const txt = formatDeckText(sample, CARDS);
@@ -182,8 +193,8 @@ test('deck sharing round-trips via compact Code, Plain Text, and JSON', () => {
   assert.equal(fromJson.deck?.name, 'Storm Birds');
   assert.equal(validateDeckList('B', fromJson.deck!.list, CARDS).total, 40);
 
-  // Direct share URL
-  const shareLink = `https://example.com/?importDeck=${encodeURIComponent(code)}`;
+  // Direct share URL (?d=)
+  const shareLink = `https://example.com/?d=${code}`;
   const fromLink = parseDeckImport(shareLink, CARDS);
   assert.equal(fromLink.ok, true);
   assert.equal(fromLink.deck?.name, 'Storm Birds');
@@ -240,10 +251,11 @@ test('Singleton deck rules enforce 29-30 size range, max 1 copy, format conversi
   const withTwo = addCardToDeck(backToNormal.list, backToNormal.list[0][0], 'B', CARDS, 'normal');
   assert.equal(withTwo.find(([k]) => k === backToNormal.list[0][0])?.[1], 2);
 
-  // Singleton sharing round-trips via Code (ABBP1-BS-...), Plain Text, JSON, and URL
+  // Singleton sharing round-trips via compact binary Code (ABBP2-...), Plain Text, JSON, and URL
   const sample = { name: 'One-Of Flock', side: 'B' as const, list: list30, format: 'singleton' as const };
   const code = encodeDeckCode(sample, CARDS);
-  assert.ok(code.startsWith('ABBP1-BS-'));
+  assert.ok(code.startsWith('ABBP2-'));
+  assert.ok(code.length < 90, `Expected compact singleton code (<90 chars), got ${code.length}: ${code}`);
   const fromCode = decodeDeckCode(code, CARDS);
   assert.equal(fromCode.ok, true);
   assert.equal(fromCode.deck?.format, 'singleton');

@@ -213,7 +213,7 @@ export function DeckShareModal({
   const deckJson = useMemo(() => formatDeckJson({ ...deck, list: normalized, format }, cards), [deck, normalized, cards, format]);
   const shareUrl = useMemo(() => {
     if (typeof location === 'undefined') return '';
-    return `${location.origin}${location.pathname}?importDeck=${encodeURIComponent(deckCode)}`;
+    return `${location.origin}${location.pathname}?d=${deckCode}`;
   }, [deckCode]);
 
   const slug =
@@ -678,7 +678,7 @@ export function DeckImportModal({
           className="share-textarea mono"
           data-testid="import-deck-textarea"
           rows={6}
-          placeholder="Paste ABBP1-... code, share link, text list, or JSON..."
+          placeholder="Paste ABBP2-... code, share link, text list, or JSON..."
           value={raw}
           onChange={(e) => setRaw(e.target.value)}
           onPaste={(e) => {

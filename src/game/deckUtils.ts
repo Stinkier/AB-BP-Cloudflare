@@ -155,8 +155,7 @@ function bytesToUtf8(bytes: number[]): string {
   return out;
 }
 
-function toBase64Url(str: string): string {
-  const bytes = utf8ToBytes(str);
+function bytesToBase64Url(bytes: number[]): string {
   let out = '';
   for (let i = 0; i < bytes.length; i += 3) {
     const a = bytes[i];
@@ -170,7 +169,7 @@ function toBase64Url(str: string): string {
   return out;
 }
 
-function fromBase64Url(b64: string): string | null {
+function base64UrlToBytes(b64: string): number[] | null {
   const clean = b64.trim().replace(/=+$/, '');
   if (!clean || /[^A-Za-z0-9\-_]/.test(clean)) return null;
   const bytes: number[] = [];
@@ -184,7 +183,41 @@ function fromBase64Url(b64: string): string | null {
     if (c2 >= 0) bytes.push(((c1 & 15) << 4) | (c2 >> 2));
     if (c3 >= 0) bytes.push(((c2 & 3) << 6) | c3);
   }
-  return bytesToUtf8(bytes);
+  return bytes;
+}
+
+function writeVarint(out: number[], value: number): void {
+  let v = value >>> 0;
+  while (v >= 0x80) {
+    out.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  out.push(v);
+}
+
+function readVarint(bytes: number[], start: number): { value: number; next: number } | null {
+  let value = 0;
+  let shift = 0;
+  let pos = start;
+  while (pos < bytes.length) {
+    const b = bytes[pos++];
+    value |= (b & 0x7f) << shift;
+    if ((b & 0x80) === 0) {
+      return { value: value >>> 0, next: pos };
+    }
+    shift += 7;
+    if (shift > 28) return null;
+  }
+  return null;
+}
+
+function computeChecksum8(bytes: number[], length = bytes.length): number {
+  let h = 0x811c9dc5 >>> 0;
+  for (let i = 0; i < length; i++) {
+    h ^= bytes[i];
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return ((h ^ (h >>> 8) ^ (h >>> 16) ^ (h >>> 24)) & 0xff) >>> 0;
 }
 
 let cachedDefaultCards: Record<string, PublicCard> | null = null;
@@ -588,70 +621,154 @@ export function paginateDecks(
   return { page, totalPages, slots };
 }
 
+export const DECK_CODE_PREFIX = 'ABBP2-';
+const DECK_CODE_VERSION = 2;
+const DECK_CODE_REGEX = /ABBP2-([A-Za-z0-9\-_]+)/;
+
+export interface EncodeDeckCodeOptions {
+  /** Omit deck name for compact machine-only transport (e.g. WebSocket query params). Default true. */
+  includeName?: boolean;
+}
+
+/**
+ * Packed binary deck code (`ABBP2-<base64url>`):
+ * - Header byte: `[version:3 (010)] [side:1] [format:1] [hasName:1] [reserved:2]`
+ * - Optional name: `len:u8` + UTF-8 bytes
+ * - Sorted card entries as LEB128 varint index deltas:
+ *   - Singleton: `delta` (qty is always 1)
+ *   - Standard: `(delta << 2) | (qty - 1)`
+ * - Trailing FNV-1a 8-bit checksum byte to catch truncated/corrupted pastes.
+ */
 export function encodeDeckCode(
   deck: { name: string; side: Side; list: [string, number][]; format?: DeckFormat },
-  cardMap: Record<string, PublicCard> = defaultCards()
+  cardMap: Record<string, PublicCard> = defaultCards(),
+  options?: EncodeDeckCodeOptions
 ): string {
   const format = getDeckFormat(deck);
+  const includeName = options?.includeName !== false;
   const sideKeys = getSideKeyOrder()[deck.side];
   const indexOf = new Map<string, number>();
   sideKeys.forEach((k, i) => indexOf.set(k, i));
 
   const normalized = normalizeDeckList(deck.list, deck.side, cardMap, format);
-  const pairs: string[] = [];
+  const entries: { idx: number; qty: number }[] = [];
   for (const [k, qty] of normalized) {
     const idx = indexOf.get(k);
     if (idx != null) {
-      pairs.push(`${idx.toString(36)}:${qty}`);
+      entries.push({ idx, qty });
     }
   }
-  const safeName = cleanDeckName(deck.name, deck.side === 'B' ? 'Bird Deck' : 'Pig Deck');
-  const payload = `${safeName}|${pairs.join(',')}`;
-  const tag = format === 'singleton' ? `${deck.side}S` : deck.side;
-  return `ABBP1-${tag}-${toBase64Url(payload)}`;
+  entries.sort((a, b) => a.idx - b.idx);
+
+  const bytes: number[] = [];
+  const header =
+    (DECK_CODE_VERSION & 0x07) |
+    (deck.side === 'P' ? 0x08 : 0) |
+    (format === 'singleton' ? 0x10 : 0) |
+    (includeName ? 0x20 : 0);
+  bytes.push(header);
+
+  if (includeName) {
+    const safeName = cleanDeckName(deck.name, deck.side === 'B' ? 'Bird Deck' : 'Pig Deck');
+    const nameBytes = utf8ToBytes(safeName).slice(0, 255);
+    bytes.push(nameBytes.length);
+    for (let i = 0; i < nameBytes.length; i++) bytes.push(nameBytes[i]);
+  }
+
+  let prevIdx = -1;
+  for (const { idx, qty } of entries) {
+    const delta = idx - prevIdx - 1;
+    if (format === 'singleton') {
+      writeVarint(bytes, delta);
+    } else {
+      const clampedQty = Math.max(1, Math.min(3, qty));
+      writeVarint(bytes, (delta << 2) | (clampedQty - 1));
+    }
+    prevIdx = idx;
+  }
+
+  bytes.push(computeChecksum8(bytes));
+  return `${DECK_CODE_PREFIX}${bytesToBase64Url(bytes)}`;
 }
 
 export function decodeDeckCode(
   rawCode: string,
   cardMap: Record<string, PublicCard> = defaultCards()
 ): DeckImportResult {
-  const match = rawCode.trim().match(/ABBP1-([BP])(S?)-([A-Za-z0-9\-_]+)/);
+  const match = rawCode.trim().match(DECK_CODE_REGEX);
   if (!match) {
     return { ok: false, warnings: [], error: 'Not a valid AB&BP deck code.' };
   }
-  const side = match[1] as Side;
-  const format: DeckFormat = match[2] === 'S' ? 'singleton' : 'normal';
-  const { maxCopies } = getDeckRules(format);
-  const decoded = fromBase64Url(match[3]);
-  if (!decoded) {
+  const bytes = base64UrlToBytes(match[1]);
+  if (!bytes || bytes.length < 2) {
     return { ok: false, warnings: [], error: 'Deck code could not be decoded.' };
   }
-  const pipeIdx = decoded.indexOf('|');
-  if (pipeIdx < 0) {
-    return { ok: false, warnings: [], error: 'Malformed deck code format.' };
+
+  const payloadLen = bytes.length - 1;
+  const expectedChecksum = bytes[payloadLen];
+  if (computeChecksum8(bytes, payloadLen) !== expectedChecksum) {
+    return { ok: false, warnings: [], error: 'Deck code appears incomplete or corrupted.' };
   }
-  const name = cleanDeckName(decoded.slice(0, pipeIdx), side === 'B' ? 'Imported Bird Deck' : 'Imported Pig Deck');
-  const body = decoded.slice(pipeIdx + 1).trim();
+
+  const header = bytes[0];
+  const version = header & 0x07;
+  if (version !== DECK_CODE_VERSION) {
+    return { ok: false, warnings: [], error: 'Unsupported deck code version.' };
+  }
+
+  const side: Side = (header & 0x08) !== 0 ? 'P' : 'B';
+  const format: DeckFormat = (header & 0x10) !== 0 ? 'singleton' : 'normal';
+  const hasName = (header & 0x20) !== 0;
+  const { maxCopies } = getDeckRules(format);
+
+  let pos = 1;
+  let name = side === 'B' ? 'Imported Bird Deck' : 'Imported Pig Deck';
+  if (hasName) {
+    if (pos >= payloadLen) {
+      return { ok: false, warnings: [], error: 'Malformed deck code header.' };
+    }
+    const nameLen = bytes[pos++];
+    if (pos + nameLen > payloadLen) {
+      return { ok: false, warnings: [], error: 'Malformed deck code name.' };
+    }
+    const nameBytes = bytes.slice(pos, pos + nameLen);
+    pos += nameLen;
+    name = cleanDeckName(bytesToUtf8(nameBytes), name);
+  }
+
   const sideKeys = getSideKeyOrder()[side];
   const list: [string, number][] = [];
   const warnings: string[] = [];
+  let prevIdx = -1;
 
-  if (body) {
-    for (const part of body.split(',')) {
-      const [idxStr, qtyStr] = part.split(':');
-      const idx = parseInt(idxStr, 36);
-      const qty = parseInt(qtyStr, 10);
-      const key = sideKeys[idx];
-      if (!key || !cardMap[key]) {
-        warnings.push(`Skipped unknown card slot #${idxStr}.`);
-        continue;
-      }
-      if (!Number.isFinite(qty) || qty < 1) continue;
-      if (qty > maxCopies) {
-        warnings.push(`Clamped ${cardMap[key].name} to ${maxCopies} ${maxCopies === 1 ? 'copy' : 'copies'}.`);
-      }
-      list.push([key, Math.min(maxCopies, qty)]);
+  while (pos < payloadLen) {
+    const varint = readVarint(bytes, pos);
+    if (!varint || varint.next > payloadLen) {
+      return { ok: false, warnings: [], error: 'Malformed deck code entries.' };
     }
+    pos = varint.next;
+
+    let delta: number;
+    let qty: number;
+    if (format === 'singleton') {
+      delta = varint.value;
+      qty = 1;
+    } else {
+      delta = varint.value >>> 2;
+      qty = (varint.value & 0x03) + 1;
+    }
+
+    const idx = prevIdx + 1 + delta;
+    prevIdx = idx;
+    const key = sideKeys[idx];
+    if (!key || !cardMap[key]) {
+      warnings.push(`Skipped unknown card slot #${idx}.`);
+      continue;
+    }
+    if (qty > maxCopies) {
+      warnings.push(`Clamped ${cardMap[key].name} to ${maxCopies} ${maxCopies === 1 ? 'copy' : 'copies'}.`);
+    }
+    list.push([key, Math.min(maxCopies, qty)]);
   }
 
   return {
@@ -762,8 +879,8 @@ export function parseDeckImport(
     }
   }
 
-  // 2. Direct share URL (?importDeck=ABBP1-...) or single-line deck code
-  const urlCodeMatch = trimmed.match(/[?&]importDeck=([^&\s#]+)/i);
+  // 2. Direct share URL (?d=ABBP2-...) or single-line deck code
+  const urlCodeMatch = trimmed.match(/[?&]d=([^&\s#]+)/i);
   if (urlCodeMatch) {
     try {
       const decodedParam = decodeURIComponent(urlCodeMatch[1]);
@@ -772,7 +889,7 @@ export function parseDeckImport(
       return decodeDeckCode(urlCodeMatch[1], cardMap);
     }
   }
-  if (/^ABBP1-[BP]S?-[A-Za-z0-9\-_]+$/.test(trimmed)) {
+  if (/^ABBP2-[A-Za-z0-9\-_]+$/.test(trimmed)) {
     return decodeDeckCode(trimmed, cardMap);
   }
 
@@ -797,10 +914,11 @@ export function parseDeckImport(
   const warnings: string[] = [];
 
   for (const line of lines) {
-    const codeMatch = line.match(/ABBP1-([BP])(S?)-[A-Za-z0-9\-_]+/);
+    const codeMatch = line.match(DECK_CODE_REGEX);
     if (codeMatch) {
       embeddedCode = codeMatch[0];
-      if (codeMatch[2] === 'S') explicitFormat = 'singleton';
+      const peek = decodeDeckCode(codeMatch[0], cardMap);
+      if (peek.ok && peek.deck?.format === 'singleton') explicitFormat = 'singleton';
       continue;
     }
     if (line.startsWith('#') || line.startsWith('//')) {

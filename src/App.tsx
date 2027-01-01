@@ -3341,7 +3341,7 @@ export default function App() {
         !found.builtIn &&
         validateDeckList(found.side, found.list, activeCards, 'normal', { isV4Preview }).valid
       ) {
-        return encodeDeckCode(found);
+        return encodeDeckCode(found, undefined, { includeName: false });
       }
       return null;
     };
@@ -3356,7 +3356,7 @@ export default function App() {
         (equippedSingletonDeckIds[s] ? validSingleton.find((d) => d.id === equippedSingletonDeckIds[s]) : null) ||
         validSingleton[0] ||
         null;
-      return picked ? encodeDeckCode(picked) : null;
+      return picked ? encodeDeckCode(picked, undefined, { includeName: false }) : null;
     };
     equippedDeckCodesRef.current = { B: normalCodeFor('B'), P: normalCodeFor('P') };
     equippedSingletonDeckCodesRef.current = { B: singletonCodeFor('B'), P: singletonCodeFor('P') };
@@ -3553,7 +3553,7 @@ export default function App() {
     if (loadReplayFromUrlHash(location.hash)) return;
     const params = new URLSearchParams(location.search);
     const urlRoom = params.get('room');
-    const urlImportDeck = params.get('importDeck');
+    const urlImportDeck = params.get('d');
     if (urlRoom && /^[A-Za-z0-9]{3,12}$/.test(urlRoom)) {
       enterRoom(urlRoom.toUpperCase(), 'any');
     } else if (urlImportDeck) {
