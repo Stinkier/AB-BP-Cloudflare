@@ -26,7 +26,7 @@
     {
       "binding": "REPLAYS_DB",
       "database_name": "abbp-replays",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_id": "df5f23ca-a62a-4b46-865f-7f91a579ab85"
     }
   ]
 }
